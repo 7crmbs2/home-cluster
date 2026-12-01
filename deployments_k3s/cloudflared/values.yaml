@@ -1,6 +1,6 @@
 image:
   repository: cloudflare/cloudflared
-  tag: 2026.11.1
+  tag: 2026.11.2
 regions:
   - basePath: crmbs.net
     services:
