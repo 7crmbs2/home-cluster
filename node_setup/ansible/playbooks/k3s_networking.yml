@@ -19,6 +19,8 @@
 
   - name:             deploy metallb crd for ip pool
     shell:            "kubectl apply -f /home/ubuntu/metallb_pool.yml"
+    environment:
+      KUBECONFIG:     /etc/rancher/k3s/k3s.yaml
     register:         metallb_crd_deploy
 
   - debug:

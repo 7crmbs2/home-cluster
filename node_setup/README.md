@@ -26,7 +26,7 @@ When flashing a Node again, make sure to remove the NVMe Drive since it will pri
 Now we can use Ansible to bootstrap the nodes.
 A few things like storage will be done manually to ensure no changes in the future through broken scripts.
 
-Things like MetalLB I might migrate at some point but probalby when I rework this whole thing.
+Things like MetalLB I might migrate at some point but probably when I rework this whole thing.
 
 ## Finishing the Node Setup
 We not only need the bootstraping of the nodes, we also need to configure the cluster inside the nodes.

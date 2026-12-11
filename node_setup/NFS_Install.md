@@ -166,7 +166,7 @@ helm install nfs-subdir-external-provisioner nfs-subdir-external-provisioner/nfs
 
 Note, we have specified IP of our NFS server (Node3), and what is the exported path.
 
-Check if you have StorageClass with "kubectl get storageclas":
+Check if you have StorageClass with "kubectl get storageclass":
 
 ```bash
 root@cube01:~# kubectl get storageclass  

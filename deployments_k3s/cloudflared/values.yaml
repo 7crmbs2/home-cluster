@@ -8,10 +8,10 @@ regions:
         servicename: authentik-server
         namespace: authentik
         serviceport: 80
-      - subdomain: argocd
-        servicename: argocd-server
-        namespace: argocd
-        serviceport: 443
+      # - subdomain: argocd
+      #   servicename: argocd-server
+      #   namespace: argocd
+      #   serviceport: 443
       # - subdomain: home
       #   servicename: home-assistant
       #   namespace: home-assistant
@@ -20,14 +20,14 @@ regions:
         servicename: immich-server
         namespace: immich
         serviceport: 2283
-      - subdomain: jellyfin
-        servicename: jellyfin
-        namespace: jellyfin
-        serviceport: 8096
-      - subdomain: status
-        servicename: uptime-kuma
-        namespace: uptimekuma
-        serviceport: 3001
+      # - subdomain: jellyfin
+      #   servicename: jellyfin
+      #   namespace: jellyfin
+      #   serviceport: 8096
+      # - subdomain: status
+      #   servicename: uptime-kuma
+      #   namespace: uptimekuma
+      #   serviceport: 3001
       - subdomain: vaultwarden
         servicename: vaultwarden
         namespace: vaultwarden
@@ -36,11 +36,11 @@ regions:
       #   servicename: obsidian
       #   namespace: obsidian
       #   serviceport: 80
-      - subdomain: mon
-        servicename: monitoring-grafana
-        namespace: monitoring
-        serviceport: 80
-      - subdomain: vikunja
-        servicename: vikunja
-        namespace: vikunja
-        serviceport: 3456
+      # - subdomain: mon
+      #   servicename: monitoring-grafana
+      #   namespace: monitoring
+      #   serviceport: 80
+      # - subdomain: vikunja
+      #   servicename: vikunja
+      #   namespace: vikunja
+      #   serviceport: 3456

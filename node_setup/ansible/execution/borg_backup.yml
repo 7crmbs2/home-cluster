@@ -7,7 +7,7 @@
     template:
       src:            ../templates/backup_k3s.sh
       dest:           /usr/local/bin/backup_k3s.sh
-      mode:           0777
+      mode:           0755
 
   - name:             Creates directory for logs
     ansible.builtin.file:
@@ -30,7 +30,7 @@
     template:
       src:            ../templates/backup_nfs.sh
       dest:           /usr/local/bin/backup_nfs.sh
-      mode:           0777
+      mode:           0755
 
   - name:             Creates directory for logs
     ansible.builtin.file:
