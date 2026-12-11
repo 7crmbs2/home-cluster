@@ -110,29 +110,27 @@ jellyfin:
     #      - chart-example.local
 
   # -- Resource requests and limits for the Jellyfin container.
-  resources: {}
-    # limits:
-    #   cpu: 100m
-    #   memory: 128Mi
-    # requests:
-    #   cpu: 100m
-    #   memory: 128Mi
+  resources:
+    requests:
+      cpu: 500m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
 
   # -- Configure liveness probe for Jellyfin.
   livenessProbe:
     initialDelaySeconds: 10
-    # successThreshold: 1
-    # failureThreshold: 3
-    # timeoutSeconds: 1
-    # periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+    periodSeconds: 10
 
   # -- Configure readiness probe for Jellyfin.
   readinessProbe:
     initialDelaySeconds: 10
-    # successThreshold: 1
-    # failureThreshold: 3
-    # timeoutSeconds: 1
-    # periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+    periodSeconds: 10
 
   # -- Additional volumes to mount in the Jellyfin pod.
   volumes: []
