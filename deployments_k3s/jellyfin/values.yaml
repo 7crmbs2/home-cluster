@@ -121,15 +121,15 @@ jellyfin:
   # -- Configure liveness probe for Jellyfin.
   livenessProbe:
     initialDelaySeconds: 10
-    timeoutSeconds: 5
-    failureThreshold: 3
+    timeoutSeconds: 10
+    failureThreshold: 5
     periodSeconds: 10
 
   # -- Configure readiness probe for Jellyfin.
   readinessProbe:
     initialDelaySeconds: 10
-    timeoutSeconds: 5
-    failureThreshold: 3
+    timeoutSeconds: 10
+    failureThreshold: 5
     periodSeconds: 10
 
   # -- Additional volumes to mount in the Jellyfin pod.
