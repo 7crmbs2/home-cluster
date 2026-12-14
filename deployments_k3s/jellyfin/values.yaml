@@ -235,7 +235,7 @@ jellyfin:
   # reboots. Same fix as raising the sysctls on the nodes directly.
   extraInitContainers:
     - name: raise-inotify-limits
-      image: docker.io/library/busybox:1.37
+      image: docker.io/library/busybox:1.38
       command:
         - sh
         - -c
