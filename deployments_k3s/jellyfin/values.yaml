@@ -226,7 +226,24 @@ jellyfin:
       targetLabels: []
 
   # -- additional init containers to run inside the pod.
-  extraInitContainers: []
+  # The cluster nodes ship with fs.inotify.max_user_instances=128, which
+  # Jellyfin's config/media watchers exhaust on startup:
+  #   "The configured user limit (128) on the number of inotify instances
+  #    has been reached" -> CrashLoopBackOff.
+  # fs.inotify.* is not namespaced, so this privileged init container raises
+  # the limits node-wide on every pod (re)start and self-heals after node
+  # reboots. Same fix as raising the sysctls on the nodes directly.
+  extraInitContainers:
+    - name: raise-inotify-limits
+      image: docker.io/library/busybox:1.37
+      command:
+        - sh
+        - -c
+        - |
+          echo 8192 > /proc/sys/fs/inotify/max_user_instances
+          echo 524288 > /proc/sys/fs/inotify/max_user_watches
+      securityContext:
+        privileged: true
 
   # -- additional sidecar containers to run inside the pod.
   extraContainers: []
