@@ -120,6 +120,12 @@ seaweedfs:
     enabled: true
     port: 23646
     grpcPort: 33646
+    # Chart 4.56.0 defaults admin to 12535/22535 and keeps the pre-4.56 ports
+    # (23646 / 33646) served via legacyPort (default 23646) for migration. We
+    # pin those old ports as primary above, so the legacy ports would duplicate
+    # them -> duplicate Service ports break ArgoCD's strategic-merge-patch diff
+    # (ComparisonError). Nothing here uses the legacy ports, so disable them.
+    legacyPort: 0
     secret:
       adminUser: "admin"
       adminPassword: "CHANGEME_ADMIN_PASSWORD"
