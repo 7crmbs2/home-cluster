@@ -2522,9 +2522,9 @@ kube-prometheus-stack:
       ##
       jobLabel: node-exporter
     releaseLabel: true
-    extraArgs:
-      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|var/lib/docker/.+|var/lib/kubelet/.+)($|/)
-      - --collector.filesystem.fs-types-exclude=^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tracefs)$
+    # extraArgs removed: chart >=94.5.0 ships these flags via defaultArgs;
+    # stacking extraArgs on top duplicated mount-points-exclude/fs-types-exclude
+    # and node-exporter crash-looped ("flag cannot be repeated").
     service:
       portName: http-metrics
       ipDualStack:
