@@ -133,18 +133,15 @@ home-assistant:
     #      - chart-example.local
 
   # Resource settings for the container
+  # Measured usage (Dec 2026): ~13m CPU / ~870Mi RAM. No CPU limit on purpose:
+  # HA startup is CPU-bursty and liveness/readiness timeouts are only 1-2s, so a
+  # CPU limit would risk throttling-induced probe failures.
   resources:
-    {}
-    # We usually recommend not to specify default resources and to leave this as a conscious
-    # choice for the user. This also increases chances charts run on environments with little
-    # resources, such as Minikube. If you do want to specify resources, uncomment the following
-    # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-    # limits:
-    #   cpu: 100m
-    #   memory: 128Mi
-    # requests:
-    #   cpu: 100m
-    #   memory: 128Mi
+    requests:
+      cpu: 100m
+      memory: 1Gi
+    limits:
+      memory: 2Gi
 
   # Node selector settings for scheduling the pod on specific nodes
   nodeSelector: {}
@@ -184,14 +181,9 @@ home-assistant:
       # Loads default set of integrations. Do not remove.
       default_config:
 
-      {{- if or .Values.ingress.enabled .Values.ingress.external }}
-      http:
-        use_x_forwarded_for: true
-        trusted_proxies:
-          {{- range .Values.configuration.trusted_proxies }}
-          - {{ . }}
-          {{- end }}
-      {{- end}}
+      # NOTE: http config (use_x_forwarded_for / trusted_proxies) is managed in the
+      # Home Assistant UI (Settings > System > Network) since the 2026.x migration.
+      # Do not regenerate an http: block here.
       # Load frontend themes from the themes folder
       frontend:
         themes: !include_dir_merge_named themes
