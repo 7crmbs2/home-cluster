@@ -3,7 +3,7 @@ apiVersion: v2
 name: authentik
 description: Auth service powered by authentik
 type: application
-version: 1.0.15
+version: 1.0.16
 sources:
   - https://github.com/goauthentik/helm
 maintainers:
@@ -11,5 +11,5 @@ maintainers:
     email: julian@diluz.io
 dependencies:
   - name: authentik
-    version: 2026.8.7
+    version: 2026.11.1
     repository: https://charts.goauthentik.io
