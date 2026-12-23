@@ -40,6 +40,17 @@ traefik:
             to: websecure
             scheme: https
             permanent: true
+      # Trust X-Forwarded-For from tunnel pods (cloudflared) so traefik sees
+      # the real client IP. Direct LAN traffic is SNAT'd (ETP=Cluster), so the
+      # bouncer sees node IPs there; LAPI allowed_ranges (192.168.0.0/16)
+      # keeps those out of decisions.
+      forwardedHeaders:
+        trustedIPs:
+          - 10.42.0.0/16
+      # frpc delivers the real client IP via PROXY protocol v2 (frp path).
+      proxyProtocol:
+        trustedIPs:
+          - 10.42.0.0/16
     websecure:
       http:
         tls:
@@ -49,6 +60,12 @@ traefik:
         respondingTimeouts:
           # Allow upload request to take up to 10 minutes
           readTimeout: 600s
+      forwardedHeaders:
+        trustedIPs:
+          - 10.42.0.0/16
+      proxyProtocol:
+        trustedIPs:
+          - 10.42.0.0/16
   # enable ingressClass to let Traefik be default ingress controller
   ingressClass:
     name: traefik
@@ -107,3 +124,50 @@ traefik:
                   values:
                     - traefik
             topologyKey: kubernetes.io/hostname
+  # --- CrowdSec bouncer plugin ---
+  # Downloaded from the Traefik plugin catalog at pod start.
+  experimental:
+    plugins:
+      bouncer:
+        moduleName: github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin
+        version: "v1.8.2"
+  volumes:
+    # Secret 'crowdsec-bouncer-key' must exist in the traefik namespace
+    # (created out-of-band; volume name == secret name, see chart template).
+    - name: crowdsec-bouncer-key
+      mountPath: /etc/traefik/crowdsec
+      type: secret
+  accessLog:
+    # Required: the crowdsec agent parses traefik access logs.
+    enabled: true
+    format: json
+    fields:
+      headers:
+        defaultMode: drop
+        names:
+          User-Agent: keep
+
+# --- CrowdSec (subchart): LAPI + log-parsing agent ---
+# Bouncer key: secret 'crowdsec-bouncer-key' (ns traefik), key BOUNCER_KEY_traefik.
+crowdsec:
+  container_runtime: containerd
+  agent:
+    acquisition:
+      - namespace: traefik
+        podName: "traefik-*"
+        program: traefik
+    env:
+      - name: COLLECTIONS
+        value: "crowdsecurity/traefik"
+  lapi:
+    env:
+      - name: BOUNCER_KEY_traefik
+        valueFrom:
+          secretKeyRef:
+            name: crowdsec-bouncer-key
+            key: BOUNCER_KEY_traefik
+    metrics:
+      serviceMonitor:
+        enabled: true
+        additionalLabels:
+          release: monitoring
