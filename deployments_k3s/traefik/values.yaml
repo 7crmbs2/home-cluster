@@ -35,6 +35,10 @@ traefik:
   ports:
     web:
       http:
+        # crowdsec bouncer: prepended to every router on this entrypoint.
+        # CRD middleware ref format: <namespace>-<name>@kubernetescrd
+        middlewares:
+          - traefik-bouncer@kubernetescrd
         redirections:
           entryPoint:
             to: websecure
@@ -53,6 +57,9 @@ traefik:
           - 10.42.0.0/16
     websecure:
       http:
+        # crowdsec bouncer: prepended to every router on this entrypoint.
+        middlewares:
+          - traefik-bouncer@kubernetescrd
         tls:
           # Default acme config
           certResolver: production
