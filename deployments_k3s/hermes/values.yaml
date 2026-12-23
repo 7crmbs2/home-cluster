@@ -1,0 +1,115 @@
+---
+controllers:
+  main:
+    pod:
+      securityContext:
+        # hermes-agent image drops to the non-root 'hermes' user (UID/GID 10000);
+        # run directly as that user and let fsGroup own the PVC.
+        runAsUser: 10000
+        runAsGroup: 10000
+        fsGroup: 10000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+    containers:
+      main:
+        image:
+          repository: nousresearch/hermes-agent
+          tag: v1.0.8
+          pullPolicy: IfNotPresent
+        # Image entrypoint (default) + these args == documented `hermes-agent gateway run`.
+        # The gateway serves the Webapp on :9120 (webapp.enabled must be set in config).
+        args:
+          - gateway
+          - run
+        env:
+          # Sign-in provider (stopgap: basic auth over plain-HTTP LAN only).
+          # Upgrades to self-hosted OIDC -> authentik once an OIDC app exists.
+          HERMES_DASHBOARD_BASIC_AUTH_USERNAME: "ju"
+          HERMES_DASHBOARD_BASIC_AUTH_PASSWORD:
+            valueFrom:
+              secretKeyRef:
+                name: hermes-auth
+                key: password
+          HERMES_DASHBOARD_BASIC_AUTH_SECRET:
+            valueFrom:
+              secretKeyRef:
+                name: hermes-auth
+                key: secret
+        probes:
+          # NOTE: timing fields live under `spec:` (bjw-s reads them via dig "spec");
+          # only type/port/enabled are top-level. Generous startup budget because the
+          # gateway runs a config-schema migration + init before it listens on :9120.
+          startup:
+            enabled: true
+            type: TCP
+            port: 9120
+            spec:
+              periodSeconds: 5
+              timeoutSeconds: 3
+              failureThreshold: 36
+          liveness:
+            enabled: true
+            type: TCP
+            port: 9120
+            spec:
+              periodSeconds: 10
+              timeoutSeconds: 3
+              failureThreshold: 6
+          readiness:
+            enabled: true
+            type: TCP
+            port: 9120
+            spec:
+              periodSeconds: 10
+              timeoutSeconds: 3
+              failureThreshold: 6
+        resources:
+          requests:
+            cpu: 100m
+            memory: 512Mi
+          limits:
+            memory: 2Gi
+    # longhorn mounts the PVC root-owned; the gateway refuses to start unless
+    # /opt/data is owned by UID 10000. A root initContainer fixes ownership first.
+    initContainers:
+      fix-data-permissions:
+        image:
+          repository: nousresearch/hermes-agent
+          tag: v1.0.8
+          pullPolicy: IfNotPresent
+        command:
+          - sh
+          - -c
+          - chown -R 10000:10000 /opt/data
+        securityContext:
+          runAsUser: 0
+          runAsGroup: 0
+          seccompProfile:
+            type: RuntimeDefault
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            memory: 256Mi
+service:
+  main:
+    controller: main
+    type: LoadBalancer
+    # MetalLB default-pool (192.168.178.205-215); .210 is the first free IP.
+    loadBalancerIP: 192.168.178.210
+    externalTrafficPolicy: Local
+    ports:
+      webapp:
+        enabled: true
+        port: 9120
+        protocol: TCP
+        targetPort: 9120
+persistence:
+  data:
+    storageClass: longhorn
+    accessMode: ReadWriteOnce
+    size: 10Gi
+    globalMounts:
+      - path: /opt/data
