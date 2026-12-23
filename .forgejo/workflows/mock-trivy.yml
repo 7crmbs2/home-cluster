@@ -1,0 +1,17 @@
+name: mock-trivy-scan
+
+# Mock CI pipeline proving the self-hosted Forgejo runner works end to
+# end. Manually triggered (Actions tab -> "Run workflow") so it never
+# burns runner time on ordinary pushes.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  trivy-scan:
+    runs-on: docker
+    steps:
+      - name: Trivy image scan (traefik:v3.8.2)
+        uses: docker://aquasec/trivy:0.77.0
+        with:
+          args: image --severity HIGH,CRITICAL --exit-code 0 traefik:v3.8.2
