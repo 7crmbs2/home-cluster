@@ -31,12 +31,11 @@ controllers:
             mkdir -p /data/gitea/conf
             # Generate instance secrets exactly once, on first boot.
             if [ ! -f "$APP_INI" ]; then
-              export FORGEJO__SECURITY__SECRET_KEY=*** generate secret SECRET_KEY)"
-              export FORGEJO__OAUTH2__JWT_SECRET=*** generate secret JWT_SECRET)"
-              export FORGEJO__SERVER__LFS_JWT_SECRET=*** generate secret LFS_JWT_SECRET)"
-              if gitea generate secret --help 2>&1 | grep -q INTERNAL_TOKEN; then
-                export FORGEJO__SECURITY__INTERNAL_TOKEN=*** generate secret INTERNAL_TOKEN)"
-              fi
+              rand_hex() { head -c "$1" /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+              export FORGEJO__SECURITY__SECRET_KEY="$(rand_hex 32)"
+              export FORGEJO__OAUTH2__JWT_SECRET="$(rand_hex 32)"
+              export FORGEJO__SERVER__LFS_JWT_SECRET="$(rand_hex 32)"
+              export FORGEJO__SECURITY__INTERNAL_TOKEN="$(rand_hex 32)"
             fi
             environment-to-ini --config "$APP_INI"
             chown 1000:1000 /data/gitea /data/gitea/conf "$APP_INI" /data/git
@@ -273,9 +272,8 @@ controllers:
               enabled: false
             container:
               privileged: false
-              options:
-                valid_volumes: []
-                docker_host: tcp://localhost:2375
+              valid_volumes: []
+              docker_host: tcp://localhost:2375
             server:
               connections:
                 forgejo:
