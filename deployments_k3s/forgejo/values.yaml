@@ -326,7 +326,7 @@ controllers:
       main:
         image:
           repository: docker.io/rclone/rclone
-          tag: 1.71.2
+          tag: 1.76.1
           pullPolicy: IfNotPresent
         command:
           - rclone
