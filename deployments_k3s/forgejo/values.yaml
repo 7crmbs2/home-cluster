@@ -112,11 +112,10 @@ controllers:
           FORGEJO__service__ALLOW_ONLY_EXTERNAL_REGISTRATION: "true"
           FORGEJO__oauth2_client__ENABLE_AUTO_REGISTRATION: "false"
           FORGEJO__security__INSTALL_LOCK: "true"
-          ADMIN_USERNAME:
-            valueFrom:
-              secretKeyRef:
-                name: forgejo-secrets
-                key: admin-username
+          # Init script admin user: crmbs (SSO account) already exists, so
+          # creation is skipped; if it is ever missing the script recreates it
+          # with a password + admin flag as a break-glass account.
+          ADMIN_USERNAME: crmbs
           ADMIN_PASSWORD:
             valueFrom:
               secretKeyRef:
