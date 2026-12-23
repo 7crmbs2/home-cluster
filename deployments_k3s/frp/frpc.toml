@@ -13,6 +13,8 @@ type = "tcp"
 localIP = "{{ .Envs.REVERSE_PROXY_IP }}"
 localPort = 80
 remotePort = 80
+# Send the real client IP to traefik via PROXY protocol v2.
+transport.proxyProtocolVersion = "v2"
 
 [[proxies]]
 name = "traefik-https"
@@ -20,3 +22,5 @@ type = "tcp"
 localIP = "{{ .Envs.REVERSE_PROXY_IP }}"
 localPort = 443
 remotePort = 443
+# Send the real client IP to traefik via PROXY protocol v2.
+transport.proxyProtocolVersion = "v2"
