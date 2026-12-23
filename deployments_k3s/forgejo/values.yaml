@@ -108,9 +108,9 @@ controllers:
                 key: postgres-password
           FORGEJO__server__ROOT_URL: https://git.crmbs.net/
           FORGEJO__server__DOMAIN: git.crmbs.net
-          FORGEJO__service__DISABLE_REGISTRATION: "false"
+          FORGEJO__service__DISABLE_REGISTRATION: "true"
           FORGEJO__service__ALLOW_ONLY_EXTERNAL_REGISTRATION: "true"
-          FORGEJO__oauth2_client__ENABLE_AUTO_REGISTRATION: "true"
+          FORGEJO__oauth2_client__ENABLE_AUTO_REGISTRATION: "false"
           FORGEJO__security__INSTALL_LOCK: "true"
           ADMIN_USERNAME:
             valueFrom:
@@ -132,7 +132,9 @@ controllers:
               secretKeyRef:
                 name: forgejo-secrets
                 key: oidc-client-secret
-          RUNNER_SCOPE: julian
+          # Empty => global runner (serves every user's repos);
+          # non-empty => restricted to that user (or user/repo).
+          RUNNER_SCOPE: ""
           RUNNER_TOKEN:
             valueFrom:
               secretKeyRef:
@@ -164,9 +166,9 @@ controllers:
                 key: postgres-password
           FORGEJO__server__ROOT_URL: https://git.crmbs.net/
           FORGEJO__server__DOMAIN: git.crmbs.net
-          FORGEJO__service__DISABLE_REGISTRATION: "false"
+          FORGEJO__service__DISABLE_REGISTRATION: "true"
           FORGEJO__service__ALLOW_ONLY_EXTERNAL_REGISTRATION: "true"
-          FORGEJO__oauth2_client__ENABLE_AUTO_REGISTRATION: "true"
+          FORGEJO__oauth2_client__ENABLE_AUTO_REGISTRATION: "false"
           FORGEJO__security__INSTALL_LOCK: "true"
         probes:
           liveness:
