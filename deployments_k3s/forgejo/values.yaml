@@ -1,0 +1,470 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s/helm-charts/app-template-3.6.0/charts/other/app-template/values.schema.json
+
+# Forgejo git service with PostgreSQL, OIDC SSO (Authentik), weekly S3 backups
+# and a self-hosted CI runner with a Docker-in-Docker sidecar.
+#
+# Structure follows the bjw-s common chart (app-template semantics): top-level
+# `controllers`, `service` and `persistence` maps cross-referenced by
+# identifier. CronJobs are controllers with `type: cronjob`.
+#
+# Prerequisite secrets in the forgejo namespace:
+#   forgejo-secrets      : admin-username, admin-password, oidc-client-id, oidc-client-secret
+#   forgejo-postgres     : postgres-user, postgres-password, postgres-db
+#   forgejo-backup-s3    : s3-access-key, s3-secret-key, s3-endpoint
+#   forgejo-runner-token : runner-token (40 hex chars)
+
+controllers:
+  forgejo:
+    strategy: Recreate
+    initContainers:
+      configure:
+        image:
+          repository: code.forgejo.org/forgejo/forgejo
+          tag: 15.0.14
+          pullPolicy: IfNotPresent
+        command:
+          - /bin/sh
+          - -ec
+          - |
+            set -eu
+            APP_INI=/data/gitea/conf/app.ini
+            mkdir -p /data/gitea/conf
+            # Generate instance secrets exactly once, on first boot.
+            if [ ! -f "$APP_INI" ]; then
+              export FORGEJO__SECURITY__SECRET_KEY=*** generate secret SECRET_KEY)"
+              export FORGEJO__OAUTH2__JWT_SECRET=*** generate secret JWT_SECRET)"
+              export FORGEJO__SERVER__LFS_JWT_SECRET=*** generate secret LFS_JWT_SECRET)"
+              if gitea generate secret --help 2>&1 | grep -q INTERNAL_TOKEN; then
+                export FORGEJO__SECURITY__INTERNAL_TOKEN=*** generate secret INTERNAL_TOKEN)"
+              fi
+            fi
+            environment-to-ini --config "$APP_INI"
+            chown 1000:1000 /data/gitea /data/gitea/conf "$APP_INI" /data/git
+            chmod 0755 /data/gitea /data/gitea/conf /data/git
+            chmod 0600 "$APP_INI"
+            # All administrative work runs as the unprivileged git user.
+            su-exec 1000:1000 /bin/sh -ec '
+              set -eu
+              # Wait for PostgreSQL and migrate the schema (retry: the DB
+              # may still be starting up when this pod is created).
+              attempt=0
+              until gitea migrate; do
+                attempt=$((attempt + 1))
+                if [ "$attempt" -ge 60 ]; then
+                  echo "migration failed after 60 attempts" >&2
+                  exit 1
+                fi
+                sleep 2
+              done
+              # Create the admin user if it does not exist yet.
+              if ! gitea admin user list --admin 2>/dev/null | grep -q "$ADMIN_USERNAME"; then
+                gitea admin user create \
+                  --username "$ADMIN_USERNAME" \
+                  --password "$ADMIN_PASSWORD" \
+                  --email admin@crmbs.net \
+                  --admin \
+                  --must-change-password=false
+              fi
+              # Register the Authentik OIDC source if it does not exist yet.
+              if ! gitea admin auth list 2>/dev/null | grep -q authentik; then
+                gitea admin auth add-oauth \
+                  --name authentik \
+                  --provider openidConnect \
+                  --key "$OIDC_CLIENT_ID" \
+                  --secret "$OIDC_CLIENT_SECRET" \
+                  --auto-discover-url "https://auth.crmbs.net/application/o/forgejo/.well-known/openid-configuration"
+              fi
+              # Register the CI runner (idempotent: same secret => same runner).
+              if gitea forgejo-cli actions register --help >/dev/null 2>&1; then
+                gitea forgejo-cli actions register \
+                  --name forgejo-runner \
+                  --scope "$RUNNER_SCOPE" \
+                  --secret "$RUNNER_TOKEN"
+              elif gitea actions register --help >/dev/null 2>&1; then
+                gitea actions register \
+                  --name forgejo-runner \
+                  --scope "$RUNNER_SCOPE" \
+                  --secret "$RUNNER_TOKEN"
+              else
+                echo "WARN: no runner register subcommand found; skipping registration" >&2
+              fi
+            '
+        env:
+          FORGEJO__database__DB_TYPE: postgres
+          FORGEJO__database__HOST: forgejo-postgres:5432
+          FORGEJO__database__NAME:
+            valueFrom:
+              secretKeyRef:
+                name: forgejo-postgres
+                key: postgres-db
+          FORGEJO__database__USER:
+            valueFrom:
+              secretKeyRef:
+                name: forgejo-postgres
+                key: postgres-user
+          FORGEJO__database__PASSWD:
+            valueFrom:
+              secretKeyRef:
+                name: forgejo-postgres
+                key: postgres-password
+          FORGEJO__server__ROOT_URL: https://git.crmbs.net/
+          FORGEJO__server__DOMAIN: git.crmbs.net
+          FORGEJO__service__DISABLE_REGISTRATION: "false"
+          FORGEJO__service__ALLOW_ONLY_EXTERNAL_REGISTRATION: "true"
+          FORGEJO__oauth2_client__ENABLE_AUTO_REGISTRATION: "true"
+          FORGEJO__security__INSTALL_LOCK: "true"
+          ADMIN_USERNAME:
+            valueFrom:
+              secretKeyRef:
+                name: forgejo-secrets
+                key: admin-username
+          ADMIN_PASSWORD:
+            valueFrom:
+              secretKeyRef:
+                name: forgejo-secrets
+                key: admin-password
+          OIDC_CLIENT_ID:
+            valueFrom:
+              secretKeyRef:
+                name: forgejo-secrets
+                key: oidc-client-id
+          OIDC_CLIENT_SECRET:
+            valueFrom:
+              secretKeyRef:
+                name: forgejo-secrets
+                key: oidc-client-secret
+          RUNNER_SCOPE: julian
+          RUNNER_TOKEN:
+            valueFrom:
+              secretKeyRef:
+                name: forgejo-runner-token
+                key: runner-token
+    containers:
+      forgejo:
+        image:
+          repository: code.forgejo.org/forgejo/forgejo
+          tag: 15.0.14
+          pullPolicy: IfNotPresent
+        env:
+          FORGEJO__database__DB_TYPE: postgres
+          FORGEJO__database__HOST: forgejo-postgres:5432
+          FORGEJO__database__NAME:
+            valueFrom:
+              secretKeyRef:
+                name: forgejo-postgres
+                key: postgres-db
+          FORGEJO__database__USER:
+            valueFrom:
+              secretKeyRef:
+                name: forgejo-postgres
+                key: postgres-user
+          FORGEJO__database__PASSWD:
+            valueFrom:
+              secretKeyRef:
+                name: forgejo-postgres
+                key: postgres-password
+          FORGEJO__server__ROOT_URL: https://git.crmbs.net/
+          FORGEJO__server__DOMAIN: git.crmbs.net
+          FORGEJO__service__DISABLE_REGISTRATION: "false"
+          FORGEJO__service__ALLOW_ONLY_EXTERNAL_REGISTRATION: "true"
+          FORGEJO__oauth2_client__ENABLE_AUTO_REGISTRATION: "true"
+          FORGEJO__security__INSTALL_LOCK: "true"
+        probes:
+          liveness:
+            enabled: true
+            type: HTTP
+            path: /api/healthz
+            port: 3000
+            spec:
+              failureThreshold: 10
+              initialDelaySeconds: 5
+          readiness:
+            enabled: true
+            type: HTTP
+            path: /api/healthz
+            port: 3000
+            spec:
+              failureThreshold: 10
+              initialDelaySeconds: 5
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+  postgres:
+    strategy: Recreate
+    containers:
+      postgres:
+        image:
+          repository: docker.io/library/postgres
+          tag: 17.11-alpine
+          pullPolicy: IfNotPresent
+        env:
+          POSTGRES_USER:
+            valueFrom:
+              secretKeyRef:
+                name: forgejo-postgres
+                key: postgres-user
+          POSTGRES_PASSWORD:
+            valueFrom:
+              secretKeyRef:
+                name: forgejo-postgres
+                key: postgres-password
+          POSTGRES_DB:
+            valueFrom:
+              secretKeyRef:
+                name: forgejo-postgres
+                key: postgres-db
+          PGDATA: /var/lib/postgresql/data/pgdata
+        probes:
+          liveness:
+            enabled: true
+            type: COMMAND
+            command:
+              - sh
+              - -c
+              - pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+            spec:
+              failureThreshold: 10
+              initialDelaySeconds: 5
+          readiness:
+            enabled: true
+            type: COMMAND
+            command:
+              - sh
+              - -c
+              - pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+            spec:
+              failureThreshold: 10
+              initialDelaySeconds: 5
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+  runner:
+    strategy: Recreate
+    containers:
+      runner:
+        image:
+          repository: code.forgejo.org/forgejo/runner
+          tag: 13.3.0
+          pullPolicy: IfNotPresent
+        command:
+          - /bin/sh
+          - -ec
+          - |
+            set -eu
+            # The runner UUID is derived deterministically from the shared
+            # secret: first 16 bytes, hex-encoded, formatted 8-4-4-4-12.
+            UUID="$(printf '%s' "$RUNNER_TOKEN" | head -c 16 | od -An -tx1 | tr -d ' \n' | sed -E 's/(........)(....)(....)(....)(............)/\1-\2-\3-\4-\5/')"
+            mkdir -p /data
+            cat > /data/config.yml <<EOF
+            log:
+              level: info
+              job_level: info
+            runner:
+              file: /data/.runner
+              capacity: 1
+              timeout: 3h
+              fetch_timeout: 30s
+              fetch_interval: 2s
+              labels:
+                - "docker:docker://code.forgejo.org/oci/docker:cli"
+            cache:
+              enabled: false
+            container:
+              privileged: false
+              options:
+                valid_volumes: []
+                docker_host: tcp://localhost:2375
+            server:
+              connections:
+                forgejo:
+                  url: http://forgejo:3000
+                  uuid: ${UUID}
+                  token: ${RUNNER_TOKEN}
+            EOF
+            cd /data
+            exec forgejo-runner --config /data/config.yml daemon
+        env:
+          DOCKER_HOST: tcp://localhost:2375
+          RUNNER_TOKEN:
+            valueFrom:
+              secretKeyRef:
+                name: forgejo-runner-token
+                key: runner-token
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+      dind:
+        image:
+          repository: docker.io/library/docker
+          tag: 29.10.2-dind-alpine3.25
+          pullPolicy: IfNotPresent
+        securityContext:
+          privileged: true
+        command:
+          - dockerd
+        args:
+          - -H
+          - tcp://0.0.0.0:2375
+          - --tls=false
+        env:
+          DOCKER_TLS_CERTDIR: ""
+        resources:
+          requests:
+            cpu: 100m
+            memory: 512Mi
+  backup:
+    type: cronjob
+    cronjob:
+      schedule: "0 4 * * 0"
+      concurrencyPolicy: Forbid
+      startingDeadlineSeconds: 3600
+      successfulJobsHistory: 3
+      failedJobsHistory: 1
+    containers:
+      main:
+        image:
+          repository: docker.io/rclone/rclone
+          tag: 1.71.2
+          pullPolicy: IfNotPresent
+        command:
+          - rclone
+        args:
+          - copyto
+          - /dump/forgejo-latest.sql.gz
+          - s3:forgejo-backups/forgejo-latest.sql.gz
+        env:
+          RCLONE_CONFIG_S3_TYPE: S3
+          RCLONE_CONFIG_S3_PROVIDER: Other
+          RCLONE_CONFIG_S3_FORCE_PATH_STYLE: "true"
+          RCLONE_CONFIG_S3_ACCESS_KEY_ID:
+            valueFrom:
+              secretKeyRef:
+                name: forgejo-backup-s3
+                key: s3-access-key
+          RCLONE_CONFIG_S3_SECRET_ACCESS_KEY:
+            valueFrom:
+              secretKeyRef:
+                name: forgejo-backup-s3
+                key: s3-secret-key
+          RCLONE_CONFIG_S3_ENDPOINT:
+            valueFrom:
+              secretKeyRef:
+                name: forgejo-backup-s3
+                key: s3-endpoint
+    initContainers:
+      dump:
+        image:
+          repository: docker.io/library/postgres
+          tag: 17.11-alpine
+          pullPolicy: IfNotPresent
+        command:
+          - /bin/sh
+          - -ec
+          - |
+            set -eu
+            attempt=0
+            until pg_dump -h forgejo-postgres -U "$POSTGRES_USER" -d "$POSTGRES_DB" > /tmp/dump.sql; do
+              attempt=$((attempt + 1))
+              if [ "$attempt" -ge 10 ]; then
+                echo "pg_dump failed after 10 attempts" >&2
+                exit 1
+              fi
+              sleep 5
+            done
+            gzip -c /tmp/dump.sql > /dump/forgejo-latest.sql.gz
+            rm -f /tmp/dump.sql
+        env:
+          POSTGRES_USER:
+            valueFrom:
+              secretKeyRef:
+                name: forgejo-postgres
+                key: postgres-user
+          POSTGRES_DB:
+            valueFrom:
+              secretKeyRef:
+                name: forgejo-postgres
+                key: postgres-db
+          PGPASSWORD:
+            valueFrom:
+              secretKeyRef:
+                name: forgejo-postgres
+                key: postgres-password
+
+service:
+  forgejo:
+    controller: forgejo
+    forceRename: forgejo
+    type: ClusterIP
+    ports:
+      http:
+        enabled: true
+        port: 3000
+        protocol: TCP
+        targetPort: 3000
+  postgres:
+    controller: postgres
+    forceRename: forgejo-postgres
+    type: ClusterIP
+    ports:
+      postgres:
+        enabled: true
+        port: 5432
+        protocol: TCP
+        targetPort: 5432
+
+persistence:
+  forgejo-data:
+    type: persistentVolumeClaim
+    accessMode: ReadWriteOnce
+    storageClass: longhorn
+    size: 10Gi
+    advancedMounts:
+      forgejo:
+        forgejo:
+          - path: /data
+  postgres-data:
+    type: persistentVolumeClaim
+    accessMode: ReadWriteOnce
+    storageClass: longhorn
+    size: 5Gi
+    advancedMounts:
+      postgres:
+        postgres:
+          - path: /var/lib/postgresql/data
+  runner-data:
+    type: emptyDir
+    sizeLimit: 2Gi
+    advancedMounts:
+      runner:
+        runner:
+          - path: /data
+  dind-data:
+    type: emptyDir
+    sizeLimit: 5Gi
+    advancedMounts:
+      runner:
+        dind:
+          - path: /var/lib/docker
+  backup-dump:
+    type: emptyDir
+    sizeLimit: 2Gi
+    advancedMounts:
+      backup:
+        dump:
+          - path: /dump
+        main:
+          - path: /dump
+
+defaultPodOptions:
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: kubernetes.io/role
+                operator: In
+                values:
+                  - worker
