@@ -28,7 +28,7 @@ controllers:
           - |
             set -eu
             APP_INI=/data/gitea/conf/app.ini
-            mkdir -p /data/gitea/conf
+            mkdir -p /data/gitea/conf /data/git
             # Generate instance secrets exactly once, on first boot.
             if [ ! -f "$APP_INI" ]; then
               rand_hex() { head -c "$1" /dev/urandom | od -An -tx1 | tr -d ' \n'; }
