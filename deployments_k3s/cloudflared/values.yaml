@@ -8,10 +8,6 @@ regions:
         servicename: authentik-server
         namespace: authentik
         serviceport: 80
-      - subdomain: git
-        servicename: forgejo
-        namespace: forgejo
-        serviceport: 3000
       # - subdomain: argocd
       #   servicename: argocd-server
       #   namespace: argocd

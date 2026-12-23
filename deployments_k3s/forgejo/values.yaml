@@ -466,3 +466,13 @@ defaultPodOptions:
                 operator: In
                 values:
                   - worker
+
+# Public route via Traefik ingress: frp tunnels the VPS :80/:443 to Traefik,
+# which routes by host. Traefik's ACME certResolver issues the certificate
+# automatically once git.crmbs.net DNS points at the frp VPS (same pattern as
+# grafana/s3/uptime/vikunja.crmbs.net).
+ingress:
+  enabled: true
+  className: traefik
+  host: git.crmbs.net
+  tlsSecretName: forgejo-tls
