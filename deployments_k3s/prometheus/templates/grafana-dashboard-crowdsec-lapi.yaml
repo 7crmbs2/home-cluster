@@ -1,0 +1,18 @@
+{{- if and .Values.grafana .Values.grafana.sidecar .Values.grafana.sidecar.dashboards .Values.grafana.sidecar.dashboards.enabled }}
+# GitOps-managed Grafana dashboard. Previously applied manually via kubectl;
+# same name/labels so ArgoCD adopts the existing ConfigMap on first sync.
+# The kube-prometheus-stack Grafana sidecar discovers ConfigMaps labeled
+# grafana_dashboard=1 in all namespaces (sidecar.searchNamespace: ALL).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: crowdsec-lapi-dashboard
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: crowdsec-lapi-dashboard
+    app.kubernetes.io/part-of: crowdsec
+    grafana_dashboard: "1"
+data:
+  crowdsec-lapi.json: |-
+{{ .Files.Get "dashboards/crowdsec-lapi.json" | indent 4 }}
+{{- end }}

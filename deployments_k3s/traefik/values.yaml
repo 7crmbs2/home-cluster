@@ -178,3 +178,32 @@ crowdsec:
         enabled: true
         additionalLabels:
           release: monitoring
+
+# --- CrowdSec LAPI -> Prometheus exporter (per-IP detail) ---
+# Read-only exporter over the CrowdSec LAPI SQLite DB (the crowdsec subchart's
+# PVC). Exposes per-IP alerts / requests / decisions + country / ASN /
+# user-agent breakdowns for the "CrowdSec / LAPI" Grafana dashboard.
+# Scheduled onto the LAPI pod's node (RWO volume) via pod affinity.
+crowdsecMetricsExporter:
+  enabled: true
+  image: python:3.12-alpine
+  # PVC created by the crowdsec subchart (lapi persistence).
+  dbPvcName: traefik-db-pvc
+  # ServiceMonitor scrape interval; the additional label must match what the
+  # monitoring stack's Prometheus CR selects on (serviceMonitorSelector).
+  scrapeInterval: 60s
+  serviceMonitorAdditionalLabels:
+    release: monitoring
+  # Data windows / cardinality caps passed to the exporter script.
+  alertWindowDays: "30"
+  eventWindowHours: "168"
+  useragentTopN: "25"
+  maxIpHostSeries: "200"
+  maxAlertSeries: "500"
+  resources:
+    requests:
+      cpu: 25m
+      memory: 48Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi

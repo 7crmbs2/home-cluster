@@ -1,0 +1,156 @@
+{{- if .Values.crowdsecMetricsExporter.enabled }}
+{{- $ex := .Values.crowdsecMetricsExporter }}
+{{- if not (.Files.Glob "files/crowdsec_metrics_exporter.py") }}
+{{- fail "deployments_k3s/traefik/files/crowdsec_metrics_exporter.py is missing" }}
+{{- end }}
+# Read-only exporter over the CrowdSec LAPI SQLite DB (the crowdsec subchart's
+# PVC). Exposes per-IP alerts / requests / decisions + country / ASN /
+# user-agent breakdowns for the "CrowdSec / LAPI" Grafana dashboard.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: crowdsec-metrics-exporter-script
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: crowdsec-metrics-exporter
+    app.kubernetes.io/part-of: crowdsec
+data:
+  exporter.py: |-
+{{ .Files.Get "files/crowdsec_metrics_exporter.py" | indent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: crowdsec-metrics-exporter
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: crowdsec-metrics-exporter
+    app.kubernetes.io/part-of: crowdsec
+spec:
+  replicas: 1
+  # Single RWO volume consumer: avoid two pods mounting the PVC at once.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: crowdsec-metrics-exporter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: crowdsec-metrics-exporter
+        app.kubernetes.io/part-of: crowdsec
+    spec:
+      # The LAPI database lives on a ReadWriteOnce volume: the exporter must
+      # run on the same node as the LAPI pod (pod affinity does this).
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchExpressions:
+                  - key: k8s-app
+                    operator: In
+                    values: ["traefik"]
+                  - key: type
+                    operator: In
+                    values: ["lapi"]
+              topologyKey: kubernetes.io/hostname
+      containers:
+        - name: exporter
+          image: {{ $ex.image }}
+          imagePullPolicy: IfNotPresent
+          command: ["python", "/scripts/exporter.py"]
+          env:
+            - name: CROWDSEC_DB_PATH
+              value: /var/lib/crowdsec/data/crowdsec.db
+            - name: ALERT_WINDOW_DAYS
+              value: {{ $ex.alertWindowDays | quote }}
+            - name: EVENT_WINDOW_HOURS
+              value: {{ $ex.eventWindowHours | quote }}
+            - name: USERAGENT_TOP_N
+              value: {{ $ex.useragentTopN | quote }}
+            - name: MAX_IP_HOST_SERIES
+              value: {{ $ex.maxIpHostSeries | quote }}
+            - name: MAX_ALERT_SERIES
+              value: {{ $ex.maxAlertSeries | quote }}
+          ports:
+            - name: metrics
+              containerPort: 8080
+              protocol: TCP
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+            # Read-only: the exporter must never write to the LAPI database.
+            # The container runs as root because crowdsec.db is root:root 0640.
+            - name: crowdsec-db
+              mountPath: /var/lib/crowdsec/data
+              # Same subPath the LAPI pod uses: the DB lives in <pvc>/crowdsec/.
+              subPath: crowdsec
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            periodSeconds: 30
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            periodSeconds: 60
+          resources:
+            {{- toYaml $ex.resources | nindent 12 }}
+      volumes:
+        - name: script
+          configMap:
+            name: crowdsec-metrics-exporter-script
+        - name: crowdsec-db
+          persistentVolumeClaim:
+            claimName: {{ $ex.dbPvcName }}
+            readOnly: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: crowdsec-metrics-exporter
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: crowdsec-metrics-exporter
+    app.kubernetes.io/part-of: crowdsec
+spec:
+  selector:
+    app.kubernetes.io/name: crowdsec-metrics-exporter
+  ports:
+    - name: metrics
+      port: 8080
+      targetPort: metrics
+      protocol: TCP
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: crowdsec-metrics-exporter
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: crowdsec-metrics-exporter
+    app.kubernetes.io/part-of: crowdsec
+    {{- range $key, $value := $ex.serviceMonitorAdditionalLabels }}
+    {{ $key }}: {{ $value | quote }}
+    {{- end }}
+spec:
+  attachMetadata:
+    node: true
+  namespaceSelector:
+    matchNames:
+      - {{ .Release.Namespace }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: crowdsec-metrics-exporter
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: {{ $ex.scrapeInterval }}
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: machine
+          action: replace
+{{- end }}

@@ -2,7 +2,7 @@
 apiVersion: v2
 description: A chart to run traefik ingress
 name: traefik
-version: 0.1.8
+version: 0.1.9
 maintainers:
   - name: julian
     email: julian@diluz.io
