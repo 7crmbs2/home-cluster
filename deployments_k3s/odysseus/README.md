@@ -7,14 +7,12 @@ docker-compose stack.
 ## What this is
 
 One Helm release (bjw-s `common` 5.4.0) deploying the full Odysseus stack as
-four controllers in a single namespace:
+three controllers in a single namespace:
 
 - `main` — `ghcr.io/odysseus-dev/odysseus:1.0.3-dev.a8c147b`, port **7000**
   (web UI + API + agent). Single replica.
 - `chromadb` — `chromadb/chroma:latest`, port 8000 (vector store for
   memory / RAG).
-- `searxng` — `searxng/searxng:2026.9.25-12f8b6515`, port 8080 (metasearch
-  backend for the web-search tool).
 - `ntfy` — `binwiederhier/ntfy:latest`, port 80 (push notifications).
 
 - Web UI exposed **only** via MetalLB LoadBalancer IP `192.168.178.211`
@@ -24,7 +22,7 @@ four controllers in a single namespace:
   `/app/data`, runs the idempotent `setup.py`, then drops to UID 1000 via
   `gosu`. Do not override `command`/`entrypoint`.
 - Persistence: one longhorn RWO PVC per controller (`odysseus-data` 10Gi at
-  `/app/data`, plus chromadb / searxng / ntfy volumes). FastEmbed +
+  `/app/data`, plus chromadb / ntfy volumes). FastEmbed +
   HuggingFace model caches are redirected onto the data PVC
   (`FASTEMBED_CACHE_PATH`, `HF_HOME`) so they persist and aren't re-downloaded.
 
@@ -39,13 +37,10 @@ Created out-of-band; never commit values:
 
 - `odysseus-auth` — `admin-password` (setup.py bootstrap fallback, used only
   if `data/auth.json` is absent) and `internal-token` (`ODYSSEUS_INTERNAL_TOKEN`).
-- `odysseus-searxng` — `secret` (SearXNG `server.secret_key`).
 
 ```sh
 kubectl -n odysseus create secret generic odysseus-auth \
   --from-literal=admin-password=*** --from-literal=internal-token=***
-kubectl -n odysseus create secret generic odysseus-searxng \
-  --from-literal=secret=***
 ```
 
 ## strata LLM backend

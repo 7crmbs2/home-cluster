@@ -1,6 +1,6 @@
 ---
 # Odysseus (pewdiepie/odysseus) — migrated from docker-compose to k3s.
-# Faithful full stack: odysseus + ChromaDB + SearXNG + ntfy, each a separate
+# Faithful full stack: odysseus + ChromaDB + ntfy, each a separate
 # bjw-s controller. LAN-only via MetalLB (192.168.178.211), mirroring hermes.
 #
 # Odysseus boots as root: the entrypoint repairs ownership of the data trees,
@@ -53,7 +53,6 @@ controllers:
           SECURE_COOKIES: "false"
           DATABASE_URL: "sqlite:///./data/app.db"
           # In-cluster aux services (DNS names confirmed via helm template).
-          SEARXNG_INSTANCE: "http://odysseus-searxng:8080"
           CHROMADB_HOST: "odysseus-chromadb"
           CHROMADB_PORT: "8000"
           # No-account web search: DuckDuckGo via the ddgs library, which the
@@ -171,86 +170,6 @@ controllers:
           limits:
             memory: 1Gi
 
-  # ── SearXNG (metasearch backend) ──────────────────────────────────────
-  # Mirrors compose: a wrapper regenerates /etc/searxng/settings.yml from the
-  # template with the runtime secret, then execs the image entrypoint (which
-  # drops privileges). Needs CHOWN/SETGID/SETUID/DAC_OVERRIDE + root start.
-  searxng:
-    replicas: 1
-    pod:
-      securityContext:
-        runAsUser: 0
-        seccompProfile:
-          type: RuntimeDefault
-    containers:
-      main:
-        image:
-          repository: docker.io/searxng/searxng
-          tag: 2026.9.25-12f8b6515
-          digest: sha256:5286edb35782454ab8a102c5eff6b54bff745853191b46aeead95f225aa6dfb6
-          pullPolicy: IfNotPresent
-        securityContext:
-          capabilities:
-            drop:
-              - ALL
-            add:
-              - CHOWN
-              - SETGID
-              - SETUID
-              - DAC_OVERRIDE
-        command:
-          - /bin/sh
-          - -c
-        args:
-          - |
-            set -eu
-            if [ ! -s /etc/searxng/settings.yml ] || grep -q '__SEARXNG_SECRET__' /etc/searxng/settings.yml; then
-              secret="${SEARXNG_SECRET:-}"
-              if [ -z "${secret}" ]; then
-                secret="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
-              fi
-              sed "s|__SEARXNG_SECRET__|${secret}|g" /tmp/searxng-settings.yml.template > /etc/searxng/settings.yml
-            fi
-            exec /usr/local/searxng/entrypoint.sh
-        env:
-          SEARXNG_BASE_URL: "http://odysseus-searxng:8080/"
-          SEARXNG_SECRET:
-            valueFrom:
-              secretKeyRef:
-                name: odysseus-searxng
-                key: secret
-        probes:
-          startup:
-            enabled: true
-            type: TCP
-            port: 8080
-            spec:
-              periodSeconds: 5
-              timeoutSeconds: 3
-              failureThreshold: 36
-          liveness:
-            enabled: true
-            type: TCP
-            port: 8080
-            spec:
-              periodSeconds: 10
-              timeoutSeconds: 3
-              failureThreshold: 6
-          readiness:
-            enabled: true
-            type: TCP
-            port: 8080
-            spec:
-              periodSeconds: 10
-              timeoutSeconds: 3
-              failureThreshold: 6
-        resources:
-          requests:
-            cpu: 50m
-            memory: 128Mi
-          limits:
-            memory: 512Mi
-
   # ── ntfy (push notifications for reminders) ───────────────────────────
   ntfy:
     replicas: 1
@@ -317,15 +236,6 @@ service:
         port: 8000
         protocol: TCP
         targetPort: 8000
-  searxng:
-    controller: searxng
-    type: ClusterIP
-    ports:
-      http:
-        enabled: true
-        port: 8080
-        protocol: TCP
-        targetPort: 8080
   ntfy:
     controller: ntfy
     type: ClusterIP
@@ -360,14 +270,6 @@ persistence:
       chromadb:
         main:
           - path: /chroma/chroma
-  searxng:
-    storageClass: longhorn
-    accessMode: ReadWriteOnce
-    size: 1Gi
-    advancedMounts:
-      searxng:
-        main:
-          - path: /etc/searxng
   ntfy:
     storageClass: longhorn
     accessMode: ReadWriteOnce
@@ -376,27 +278,3 @@ persistence:
       ntfy:
         main:
           - path: /var/cache/ntfy
-  # SearXNG settings.yml template; secret placeholder substituted at runtime.
-  searxng-settings-template:
-    type: configMap
-    identifier: searxng-settings
-    advancedMounts:
-      searxng:
-        main:
-          - path: /tmp/searxng-settings.yml.template
-            subPath: settings.yml
-            readOnly: true
-
-configMaps:
-  searxng-settings:
-    data:
-      settings.yml: |
-        use_default_settings: true
-
-        server:
-          secret_key: "__SEARXNG_SECRET__"
-
-        search:
-          formats:
-            - html
-            - json
