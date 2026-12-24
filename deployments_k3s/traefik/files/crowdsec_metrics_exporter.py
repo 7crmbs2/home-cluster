@@ -4,6 +4,9 @@
 Mounts the CrowdSec LAPI PVC read-only and exposes per-IP alert / request /
 decision metrics (country, ASN, user agent, target host) for Grafana.
 
+Alerts are enriched with the most common target host seen for the same source
+IP within +/-1h of the alert timestamp (the events table has no FK to alerts).
+
 The LAPI HTTP API is deliberately not used: its machine credentials are
 auto-generated per-pod and cannot be shared with a second consumer.
 
@@ -17,9 +20,10 @@ import sqlite3
 import sys
 import time
 from collections import Counter
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 DB_PATH = os.environ.get("CROWDSEC_DB_PATH", "/var/lib/crowdsec/data/crowdsec.db")
 BIND_HOST = os.environ.get("BIND_HOST", "0.0.0.0")
@@ -79,34 +83,20 @@ def collect():
 
     if conn is not None:
         try:
-            # alerts (kind=crowdsec; CAPI/cscli alerts are synthetic)
+            # alerts (kind=crowdsec; CAPI/cscli alerts are synthetic).
+            # Rows are collected first and emitted after the events index is
+            # built, so each alert can carry its target host.
+            alert_rows = []
             try:
                 rows = conn.execute(
                     "SELECT id, source_ip, source_country, source_as_number,"
-                    " source_as_name, scenario, kind FROM alerts"
+                    " source_as_name, scenario, kind, created_at FROM alerts"
                     " WHERE kind = 'crowdsec' AND created_at > datetime('now', ?)"
                     " ORDER BY id DESC LIMIT ?",
                     ("-%s days" % ALERT_WINDOW_DAYS, MAX_ALERT_SERIES)).fetchall()
-                by_country = Counter()
-                by_asn = Counter()
-                for alert_id, ip, country, asn, asn_name, scenario, kind in rows:
-                    lines.append(metric("crowdsec_alert_info", {
-                        "alert_id": alert_id, "ip": ip or "", "country": country or "",
-                        "asn_number": asn or "", "asn_name": asn_name or "",
-                        "scenario": scenario or "", "kind": kind or ""}, 1))
-                    if country:
-                        by_country[country] += 1
-                    if asn:
-                        by_asn[(str(asn), asn_name or "")] += 1
-                lines += help_block("crowdsec_alerts_by_country", "gauge",
-                                    "Alert count by source country (window: %s days)." % ALERT_WINDOW_DAYS)
-                for country, n in sorted(by_country.items()):
-                    lines.append(metric("crowdsec_alerts_by_country", {"country": country}, n))
-                lines += help_block("crowdsec_alerts_by_asn", "gauge",
-                                    "Alert count by source ASN (window: %s days)." % ALERT_WINDOW_DAYS)
-                for (asn, asn_name), n in sorted(by_asn.items(), key=lambda kv: (-kv[1], kv[0])):
-                    lines.append(metric("crowdsec_alerts_by_asn",
-                                        {"asn_number": asn, "asn_name": asn_name}, n))
+                for alert_id, ip, country, asn, asn_name, scenario, kind, created in rows:
+                    alert_rows.append((alert_id, ip, country, asn, asn_name,
+                                       scenario, kind, created))
             except sqlite3.Error as exc:
                 errors += 1
                 log("alerts query failed: %s" % exc)
@@ -114,13 +104,14 @@ def collect():
             # events (requests parsed by the crowdsec traefik agent)
             ip_host = Counter()
             useragents = Counter()
+            ev_index = {}
             try:
                 rows = conn.execute(
-                    "SELECT serialized FROM events"
+                    "SELECT created_at, serialized FROM events"
                     " WHERE created_at > datetime('now', ?)"
                     " ORDER BY id DESC LIMIT ?",
                     ("-%s hours" % EVENT_WINDOW_HOURS, MAX_EVENTS_SCAN)).fetchall()
-                for (serialized,) in rows:
+                for (created, serialized) in rows:
                     try:
                         ev = json.loads(serialized)
                     except (ValueError, TypeError):
@@ -139,6 +130,7 @@ def collect():
                         continue
                     host = ev.get("target_fqdn") or ev.get("traefik_router_name") or "-"
                     ip_host[(ip, host)] += 1
+                    ev_index.setdefault(ip, []).append((str(created)[:19], host))
                     ua = ev.get("http_user_agent") or ""
                     if ua:
                         useragents[(ip, ua)] += 1
@@ -154,6 +146,38 @@ def collect():
             except sqlite3.Error as exc:
                 errors += 1
                 log("events query failed: %s" % exc)
+
+            # enrich alerts with the target host: most common host seen for the
+            # same source IP within +/-1h of the alert timestamp
+            try:
+                for alert_id, ip, country, asn, asn_name, scenario, kind, created in alert_rows:
+                    ts = str(created)[:19] if created else ""
+                    target = "-"
+                    t0 = None
+                    if ts:
+                        try:
+                            t0 = datetime.strptime(ts, "%Y-%m-%d %H:%M:%S")
+                        except ValueError:
+                            t0 = None
+                    if t0 is not None and ip:
+                        hosts = Counter()
+                        for ets, host in ev_index.get(ip, []):
+                            try:
+                                et = datetime.strptime(ets, "%Y-%m-%d %H:%M:%S")
+                            except ValueError:
+                                continue
+                            if abs((et - t0).total_seconds()) <= 3600:
+                                hosts[host] += 1
+                        if hosts:
+                            target = hosts.most_common(1)[0][0]
+                    lines.append(metric("crowdsec_alert_info", {
+                        "alert_id": alert_id, "ip": ip or "", "country": country or "",
+                        "asn_number": asn or "", "asn_name": asn_name or "",
+                        "scenario": scenario or "", "kind": kind or "",
+                        "created_at": ts, "target_fqdn": target}, 1))
+            except Exception as exc:  # never fail the scrape over enrichment
+                errors += 1
+                log("alert enrichment failed: %s" % exc)
 
             # active local decisions (CAPI blocklist excluded: ~15k churn)
             try:

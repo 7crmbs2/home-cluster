@@ -65,7 +65,7 @@
       "targets": [
         {"datasource": {"type": "prometheus", "uid": "${datasource}"}, "expr": "sum(cs_active_decisions{action=\"ban\"})", "refId": "A"}
       ],
-      "title": "Active Bans",
+      "title": "Active Bans (incl. CAPI)",
       "type": "stat"
     },
     {
@@ -418,20 +418,30 @@
       "targets": [
         {"datasource": {"type": "prometheus", "uid": "${datasource}"}, "expr": "count(crowdsec_decision_info)", "refId": "A"}
       ],
-      "title": "Local Bans Active",
+      "title": "Local Bans Active (excl. CAPI)",
       "type": "stat"
     },
     {
       "datasource": {"type": "prometheus", "uid": "${datasource}"},
-      "description": "One row per CrowdSec alert: source IP with country, ASN and triggering scenario.",
-      "fieldConfig": {"defaults": {"custom": {"align": "auto", "cellOptions": {"type": "auto"}, "filterable": true, "inspect": false}, "unit": "short"}, "overrides": [{"matcher": {"id": "byName", "options": "alert_id"}, "properties": [{"id": "custom.hidden", "value": true}]}, {"matcher": {"id": "byName", "options": "Value"}, "properties": [{"id": "custom.hidden", "value": true}]}]},
+      "description": "One row per CrowdSec alert: when it fired, from which IP, at which target, with which scenario.",
+      "fieldConfig": {"defaults": {"custom": {"align": "auto", "cellOptions": {"type": "auto"}, "filterable": true, "inspect": false}, "unit": "short"}, "overrides": []},
       "gridPos": {"h": 9, "w": 12, "x": 0, "y": 50},
       "id": 20,
-      "options": {"showHeader": true, "sortBy": [{"displayName": "Value", "desc": true}]},
+      "options": {"showHeader": true, "sortBy": [{"displayName": "Time", "desc": true}]},
       "targets": [
         {"datasource": {"type": "prometheus", "uid": "${datasource}"}, "expr": "crowdsec_alert_info", "format": "table", "instant": true, "refId": "A"}
       ],
-      "title": "Attacker Alerts (IP, Country, ASN, Scenario)",
+      "title": "Attacker IP Activity (30d)",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {"alert_id": true, "asn_name": true, "asn_number": true, "container": true, "country": true, "endpoint": true, "instance": true, "job": true, "kind": true, "namespace": true, "pod": true, "service": true},
+            "indexByName": {"Time": 0, "ip": 1, "Target FQDN": 2, "machine": 3, "Scenario": 4, "Value": 5},
+            "renameByName": {"created_at": "Time", "scenario": "Scenario", "target_fqdn": "Target FQDN"}
+          }
+        }
+      ],
       "type": "table"
     },
     {
@@ -440,11 +450,20 @@
       "fieldConfig": {"defaults": {"custom": {"align": "auto", "cellOptions": {"type": "auto"}, "filterable": true, "inspect": false}, "unit": "short"}, "overrides": []},
       "gridPos": {"h": 9, "w": 12, "x": 12, "y": 50},
       "id": 21,
-      "options": {"showHeader": true, "sortBy": [{"displayName": "Value", "desc": true}]},
+      "options": {"showHeader": true, "sortBy": [{"displayName": "Requests", "desc": true}]},
       "targets": [
         {"datasource": {"type": "prometheus", "uid": "${datasource}"}, "expr": "crowdsec_ip_host_events", "format": "table", "instant": true, "refId": "A"}
       ],
       "title": "Requests per IP and Service (7d)",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {"container": true, "endpoint": true, "instance": true, "job": true, "machine": true, "namespace": true, "pod": true, "service": true},
+            "renameByName": {"Value": "Requests", "target_fqdn": "Target FQDN"}
+          }
+        }
+      ],
       "type": "table"
     },
     {
@@ -474,27 +493,45 @@
     {
       "datasource": {"type": "prometheus", "uid": "${datasource}"},
       "description": "Active non-CAPI decisions (local bans/remediations). CAPI blocklist stays aggregate via cs_active_decisions.",
-      "fieldConfig": {"defaults": {"custom": {"align": "auto", "cellOptions": {"type": "auto"}, "filterable": true, "inspect": false}, "unit": "short"}, "overrides": [{"matcher": {"id": "byName", "options": "Value"}, "properties": [{"id": "custom.hidden", "value": true}]}]},
+      "fieldConfig": {"defaults": {"custom": {"align": "auto", "cellOptions": {"type": "auto"}, "filterable": true, "inspect": false}, "unit": "short"}, "overrides": []},
       "gridPos": {"h": 9, "w": 12, "x": 0, "y": 67},
       "id": 24,
-      "options": {"showHeader": true, "sortBy": [{"displayName": "until", "desc": false}]},
+      "options": {"showHeader": true, "sortBy": [{"displayName": "Until", "desc": false}]},
       "targets": [
         {"datasource": {"type": "prometheus", "uid": "${datasource}"}, "expr": "crowdsec_decision_info", "format": "table", "instant": true, "refId": "A"}
       ],
       "title": "Active Local Decisions",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {"Value": true, "container": true, "endpoint": true, "instance": true, "job": true, "machine": true, "namespace": true, "pod": true, "service": true},
+            "renameByName": {"origin": "Origin", "scenario": "Scenario", "type": "Type", "until": "Until"}
+          }
+        }
+      ],
       "type": "table"
     },
     {
       "datasource": {"type": "prometheus", "uid": "${datasource}"},
       "description": "User-agent fingerprints per source IP (top N over the event window).",
-      "fieldConfig": {"defaults": {"custom": {"align": "auto", "cellOptions": {"type": "auto"}, "filterable": true, "inspect": false}, "unit": "short"}, "overrides": [{"matcher": {"id": "byName", "options": "user_agent"}, "properties": [{"id": "custom.width", "value": 400}]}]},
+      "fieldConfig": {"defaults": {"custom": {"align": "auto", "cellOptions": {"type": "auto"}, "filterable": true, "inspect": false}, "unit": "short"}, "overrides": [{"matcher": {"id": "byName", "options": "User Agent"}, "properties": [{"id": "custom.width", "value": 400}]}]},
       "gridPos": {"h": 9, "w": 12, "x": 12, "y": 67},
       "id": 25,
-      "options": {"showHeader": true, "sortBy": [{"displayName": "Value", "desc": true}]},
+      "options": {"showHeader": true, "sortBy": [{"displayName": "Count", "desc": true}]},
       "targets": [
         {"datasource": {"type": "prometheus", "uid": "${datasource}"}, "expr": "crowdsec_recent_useragents", "format": "table", "instant": true, "refId": "A"}
       ],
       "title": "User Agents by IP (7d)",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {"container": true, "endpoint": true, "instance": true, "job": true, "machine": true, "namespace": true, "pod": true, "service": true},
+            "renameByName": {"Value": "Count", "user_agent": "User Agent"}
+          }
+        }
+      ],
       "type": "table"
     },
     {
