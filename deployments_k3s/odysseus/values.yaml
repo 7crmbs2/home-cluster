@@ -1,0 +1,365 @@
+---
+# Odysseus (pewdiepie/odysseus) — migrated from docker-compose to k3s.
+# Faithful full stack: odysseus + ChromaDB + SearXNG + ntfy, each a separate
+# bjw-s controller. LAN-only via MetalLB (192.168.178.211), mirroring hermes.
+#
+# Odysseus boots as root: the entrypoint repairs ownership of the data trees,
+# runs setup.py idempotently, then drops to PUID/PGID (1000) via gosu. No
+# initContainer is needed (unlike hermes). SQLite (app.db) => the odysseus
+# controller MUST stay replicas: 1 (single writer).
+
+controllers:
+  # ── Odysseus application ──────────────────────────────────────────────
+  main:
+    replicas: 1
+    pod:
+      securityContext:
+        # Image ships without USER (runs as root); the entrypoint needs root to
+        # chown the data trees + gosu down to 1000. No PSA enforce in this ns.
+        runAsUser: 0
+        runAsGroup: 0
+        seccompProfile:
+          type: RuntimeDefault
+    containers:
+      main:
+        image:
+          repository: ghcr.io/odysseus-dev/odysseus
+          tag: 1.0.3-dev.a8c147b
+          pullPolicy: IfNotPresent
+        # Uses the image ENTRYPOINT (/usr/local/bin/entrypoint.sh) + CMD
+        # (uvicorn app:app --host 0.0.0.0 --port 7000) as-is.
+        env:
+          AUTH_ENABLED: "true"
+          LOCALHOST_BYPASS: "false"
+          # Bootstrap admin (setup.py uses these ONLY if data/auth.json is
+          # absent; a carried-over auth.json from the compose volume wins).
+          ODYSSEUS_ADMIN_USER: "admin"
+          ODYSSEUS_ADMIN_PASSWORD:
+            valueFrom:
+              secretKeyRef:
+                name: odysseus-auth
+                key: admin-password
+          # Internal tool token (core/middleware.py INTERNAL_TOOL_TOKEN). Set
+          # from a Secret so the operator can authenticate admin API calls
+          # (e.g. registering the strata endpoint) via the
+          # X-Odysseus-Internal-Token header. Random, never committed.
+          ODYSSEUS_INTERNAL_TOKEN:
+            valueFrom:
+              secretKeyRef:
+                name: odysseus-auth
+                key: internal-token
+          ALLOWED_ORIGINS: "http://192.168.178.211,http://localhost,http://127.0.0.1"
+          SECURE_COOKIES: "false"
+          DATABASE_URL: "sqlite:///./data/app.db"
+          # In-cluster aux services (DNS names confirmed via helm template).
+          SEARXNG_INSTANCE: "http://odysseus-searxng:8080"
+          CHROMADB_HOST: "odysseus-chromadb"
+          CHROMADB_PORT: "8000"
+          # Embedding model + persist its caches onto the PVC (no re-download).
+          FASTEMBED_MODEL: "sentence-transformers/all-MiniLM-L6-v2"
+          FASTEMBED_CACHE_PATH: "/app/data/.cache/fastembed"
+          HF_HOME: "/app/data/.cache/huggingface"
+          PUID: "1000"
+          PGID: "1000"
+        probes:
+          # Timing fields live under `spec:` (bjw-s reads them via dig "spec").
+          # Generous startup budget: setup.py + first-boot model/cache work.
+          startup:
+            enabled: true
+            type: TCP
+            port: 7000
+            spec:
+              periodSeconds: 5
+              timeoutSeconds: 3
+              failureThreshold: 60
+          liveness:
+            enabled: true
+            type: TCP
+            port: 7000
+            spec:
+              periodSeconds: 10
+              timeoutSeconds: 3
+              failureThreshold: 6
+          readiness:
+            enabled: true
+            type: TCP
+            port: 7000
+            spec:
+              periodSeconds: 10
+              timeoutSeconds: 3
+              failureThreshold: 6
+        resources:
+          requests:
+            cpu: 100m
+            memory: 512Mi
+          limits:
+            memory: 4Gi
+
+  # ── ChromaDB (vector store for memory / RAG) ──────────────────────────
+  chromadb:
+    replicas: 1
+    containers:
+      main:
+        image:
+          repository: docker.io/chromadb/chroma
+          tag: latest
+          pullPolicy: IfNotPresent
+        env:
+          ANONYMIZED_TELEMETRY: "FALSE"
+        probes:
+          startup:
+            enabled: true
+            type: TCP
+            port: 8000
+            spec:
+              periodSeconds: 5
+              timeoutSeconds: 3
+              failureThreshold: 36
+          liveness:
+            enabled: true
+            type: TCP
+            port: 8000
+            spec:
+              periodSeconds: 10
+              timeoutSeconds: 3
+              failureThreshold: 6
+          readiness:
+            enabled: true
+            type: TCP
+            port: 8000
+            spec:
+              periodSeconds: 10
+              timeoutSeconds: 3
+              failureThreshold: 6
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            memory: 1Gi
+
+  # ── SearXNG (metasearch backend) ──────────────────────────────────────
+  # Mirrors compose: a wrapper regenerates /etc/searxng/settings.yml from the
+  # template with the runtime secret, then execs the image entrypoint (which
+  # drops privileges). Needs CHOWN/SETGID/SETUID/DAC_OVERRIDE + root start.
+  searxng:
+    replicas: 1
+    pod:
+      securityContext:
+        runAsUser: 0
+        seccompProfile:
+          type: RuntimeDefault
+    containers:
+      main:
+        image:
+          repository: docker.io/searxng/searxng
+          tag: 2026.9.25-12f8b6515
+          digest: sha256:5286edb35782454ab8a102c5eff6b54bff745853191b46aeead95f225aa6dfb6
+          pullPolicy: IfNotPresent
+        securityContext:
+          capabilities:
+            drop:
+              - ALL
+            add:
+              - CHOWN
+              - SETGID
+              - SETUID
+              - DAC_OVERRIDE
+        command:
+          - /bin/sh
+          - -c
+        args:
+          - |
+            set -eu
+            if [ ! -s /etc/searxng/settings.yml ] || grep -q '__SEARXNG_SECRET__' /etc/searxng/settings.yml; then
+              secret="${SEARXNG_SECRET:-}"
+              if [ -z "${secret}" ]; then
+                secret="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+              fi
+              sed "s|__SEARXNG_SECRET__|${secret}|g" /tmp/searxng-settings.yml.template > /etc/searxng/settings.yml
+            fi
+            exec /usr/local/searxng/entrypoint.sh
+        env:
+          SEARXNG_BASE_URL: "http://odysseus-searxng:8080/"
+          SEARXNG_SECRET:
+            valueFrom:
+              secretKeyRef:
+                name: odysseus-searxng
+                key: secret
+        probes:
+          startup:
+            enabled: true
+            type: TCP
+            port: 8080
+            spec:
+              periodSeconds: 5
+              timeoutSeconds: 3
+              failureThreshold: 36
+          liveness:
+            enabled: true
+            type: TCP
+            port: 8080
+            spec:
+              periodSeconds: 10
+              timeoutSeconds: 3
+              failureThreshold: 6
+          readiness:
+            enabled: true
+            type: TCP
+            port: 8080
+            spec:
+              periodSeconds: 10
+              timeoutSeconds: 3
+              failureThreshold: 6
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            memory: 512Mi
+
+  # ── ntfy (push notifications for reminders) ───────────────────────────
+  ntfy:
+    replicas: 1
+    containers:
+      main:
+        image:
+          repository: docker.io/binwiederhier/ntfy
+          tag: latest
+          pullPolicy: IfNotPresent
+        # Image ENTRYPOINT is `ntfy` with empty CMD; `serve` starts the server.
+        args:
+          - serve
+        probes:
+          startup:
+            enabled: true
+            type: TCP
+            port: 80
+            spec:
+              periodSeconds: 5
+              timeoutSeconds: 3
+              failureThreshold: 12
+          liveness:
+            enabled: true
+            type: TCP
+            port: 80
+            spec:
+              periodSeconds: 10
+              timeoutSeconds: 3
+              failureThreshold: 6
+          readiness:
+            enabled: true
+            type: TCP
+            port: 80
+            spec:
+              periodSeconds: 10
+              timeoutSeconds: 3
+              failureThreshold: 6
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            memory: 128Mi
+
+service:
+  main:
+    controller: main
+    type: LoadBalancer
+    # MetalLB default pool (192.168.178.205-215); .211 is free for odysseus.
+    loadBalancerIP: 192.168.178.211
+    externalTrafficPolicy: Local
+    ports:
+      web:
+        enabled: true
+        port: 7000
+        protocol: TCP
+        targetPort: 7000
+  chromadb:
+    controller: chromadb
+    type: ClusterIP
+    ports:
+      http:
+        enabled: true
+        port: 8000
+        protocol: TCP
+        targetPort: 8000
+  searxng:
+    controller: searxng
+    type: ClusterIP
+    ports:
+      http:
+        enabled: true
+        port: 8080
+        protocol: TCP
+        targetPort: 8080
+  ntfy:
+    controller: ntfy
+    type: ClusterIP
+    ports:
+      http:
+        enabled: true
+        port: 80
+        protocol: TCP
+        targetPort: 80
+
+persistence:
+  # Odysseus app data: app.db, auth.json, memory.json, presets.json,
+  # settings.json, uploads, and the fastembed/HF cache (via FASTEMBED_CACHE_PATH
+  # / HF_HOME). Carried over from the local compose data/ directory.
+  data:
+    storageClass: longhorn
+    accessMode: ReadWriteOnce
+    size: 10Gi
+    advancedMounts:
+      main:
+        main:
+          - path: /app/data
+  chromadb:
+    storageClass: longhorn
+    accessMode: ReadWriteOnce
+    size: 5Gi
+    advancedMounts:
+      chromadb:
+        main:
+          - path: /chroma/chroma
+  searxng:
+    storageClass: longhorn
+    accessMode: ReadWriteOnce
+    size: 1Gi
+    advancedMounts:
+      searxng:
+        main:
+          - path: /etc/searxng
+  ntfy:
+    storageClass: longhorn
+    accessMode: ReadWriteOnce
+    size: 1Gi
+    advancedMounts:
+      ntfy:
+        main:
+          - path: /var/cache/ntfy
+  # SearXNG settings.yml template; secret placeholder substituted at runtime.
+  searxng-settings-template:
+    type: configMap
+    identifier: searxng-settings
+    advancedMounts:
+      searxng:
+        main:
+          - path: /tmp/searxng-settings.yml.template
+            subPath: settings.yml
+            readOnly: true
+
+configMaps:
+  searxng-settings:
+    data:
+      settings.yml: |
+        use_default_settings: true
+
+        server:
+          secret_key: "__SEARXNG_SECRET__"
+
+        search:
+          formats:
+            - html
+            - json

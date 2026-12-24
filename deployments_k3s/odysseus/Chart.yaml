@@ -1,0 +1,12 @@
+---
+apiVersion: v2
+description: A chart for Odysseus (self-hosted AI workspace) with bundled ChromaDB, SearXNG and ntfy in k3s
+name: odysseus
+version: 0.1.0
+maintainers:
+  - name: julian
+    email: julian@diluz.io
+dependencies:
+  - name: common
+    version: 5.4.0
+    repository: https://bjw-s-labs.github.io/helm-charts/
