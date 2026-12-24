@@ -1,4 +1,5 @@
-{{- if and .Values.grafana .Values.grafana.sidecar .Values.grafana.sidecar.dashboards .Values.grafana.sidecar.dashboards.enabled }}
+{{- $kps := index .Values "kube-prometheus-stack" }}
+{{- if and $kps.grafana $kps.grafana.sidecar $kps.grafana.sidecar.dashboards $kps.grafana.sidecar.dashboards.enabled }}
 # GitOps-managed Grafana dashboard. Previously applied manually via kubectl;
 # same name/labels so ArgoCD adopts the existing ConfigMap on first sync.
 # The kube-prometheus-stack Grafana sidecar discovers ConfigMaps labeled
