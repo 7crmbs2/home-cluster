@@ -4,9 +4,10 @@
 # bjw-s controller. LAN-only via MetalLB (192.168.178.211), mirroring hermes.
 #
 # Odysseus boots as root: the entrypoint repairs ownership of the data trees,
-# runs setup.py idempotently, then drops to PUID/PGID (1000) via gosu. No
-# initContainer is needed (unlike hermes). SQLite (app.db) => the odysseus
-# controller MUST stay replicas: 1 (single writer).
+# runs setup.py idempotently, then drops to PUID/PGID (1000) via gosu. SQLite
+# (app.db) => the odysseus controller MUST stay replicas: 1 (single writer).
+# One initContainer (install-search-deps) pip-installs the ddgs search library
+# into the PVC before the app starts (see controllers.main.initContainers).
 
 controllers:
   # ── Odysseus application ──────────────────────────────────────────────
@@ -55,6 +56,13 @@ controllers:
           SEARXNG_INSTANCE: "http://odysseus-searxng:8080"
           CHROMADB_HOST: "odysseus-chromadb"
           CHROMADB_PORT: "8000"
+          # No-account web search: DuckDuckGo via the ddgs library, which the
+          # install-search-deps initContainer pip-installs into the PVC at
+          # /app/data/.pydeps (the pinned image ships without it). PYTHONPATH
+          # makes it importable. Replaces the SearXNG provider, whose engines
+          # are all bot-blocked from this pod.
+          ODYSSEUS_SEARCH_PROVIDER: "duckduckgo"
+          PYTHONPATH: "/app/data/.pydeps"
           # Embedding model + persist its caches onto the PVC (no re-download).
           FASTEMBED_MODEL: "sentence-transformers/all-MiniLM-L6-v2"
           FASTEMBED_CACHE_PATH: "/app/data/.cache/fastembed"
@@ -94,6 +102,31 @@ controllers:
             memory: 512Mi
           limits:
             memory: 4Gi
+    # Installs the ddgs search library into the shared PVC so the app can use
+    # the no-account DuckDuckGo provider (ODYSSEUS_SEARCH_PROVIDER=duckduckgo
+    # + PYTHONPATH below). The pinned upstream image ships WITHOUT ddgs (it is
+    # built with optional deps off). Idempotent: only installs when absent, so
+    # restarts are fast and the pod keeps running even if PyPI is briefly down
+    # after the first successful install. Runs as root via the pod securityContext.
+    initContainers:
+      install-search-deps:
+        image:
+          repository: ghcr.io/odysseus-dev/odysseus
+          tag: 1.0.3-dev.a8c147b
+          pullPolicy: IfNotPresent
+        command:
+          - /bin/sh
+          - -c
+          - |
+            if [ ! -d /app/data/.pydeps/ddgs ]; then
+              pip install --no-cache-dir --break-system-packages --target /app/data/.pydeps 'ddgs==9.16.1';
+            fi
+        resources:
+          requests:
+            cpu: 10m
+            memory: 64Mi
+          limits:
+            memory: 512Mi
 
   # ── ChromaDB (vector store for memory / RAG) ──────────────────────────
   chromadb:
@@ -314,6 +347,10 @@ persistence:
     advancedMounts:
       main:
         main:
+          - path: /app/data
+        # initContainer shares the data PVC so it can install ddgs into
+        # /app/data/.pydeps, which the main container then imports via PYTHONPATH.
+        install-search-deps:
           - path: /app/data
   chromadb:
     storageClass: longhorn
