@@ -1,0 +1,18 @@
+{{- $kps := index .Values "kube-prometheus-stack" }}
+{{- if and $kps.grafana $kps.grafana.sidecar $kps.grafana.sidecar.dashboards $kps.grafana.sidecar.dashboards.enabled }}
+# GitOps-managed Grafana dashboard adapted from grafana.com dashboard 24049.
+# The kube-prometheus-stack Grafana sidecar discovers ConfigMaps labeled
+# grafana_dashboard=1 in all namespaces (sidecar.searchNamespace: ALL).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: crowdsec-monitoring-dashboard
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: crowdsec-monitoring-dashboard
+    app.kubernetes.io/part-of: crowdsec
+    grafana_dashboard: "1"
+data:
+  crowdsec-monitoring.json: |-
+{{ .Files.Get "dashboards/crowdsec-monitoring-24049.json" | indent 4 }}
+{{- end }}
