@@ -1240,6 +1240,12 @@ kube-prometheus-stack:
       GF_AUTH_GENERIC_OAUTH_TOKEN_URL: "https://auth.crmbs.net/application/o/token/"
       GF_AUTH_GENERIC_OAUTH_API_URL: "https://auth.crmbs.net/application/o/userinfo/"
       GF_AUTH_SIGNOUT_REDIRECT_URL: "https://auth.crmbs.net/application/o/grafana/end-session/"
+      # Role sync on SSO login: Ju's email maps to GrafanaAdmin so that
+      # adopting the existing admin account (matched by email) keeps
+      # server-admin rights (otherwise grafana tries to demote the last
+      # admin and the login fails). Other authentik users land as Viewer.
+      GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH: "email=='julian.diluzio02@gmail.com' && 'GrafanaAdmin' || 'Viewer'"
+      GF_AUTH_GENERIC_OAUTH_ALLOW_ASSIGN_GRAFANA_ADMIN: "true"
 
     ## ForceDeployDatasources Create datasource configmap even if grafana deployment has been disabled
     ##
@@ -1312,8 +1318,12 @@ kube-prometheus-stack:
     ##
     defaultDashboardsInterval: 1m
 
-    adminUser: admin
-    adminPassword: prom-operator
+    # Admin credentials come from the out-of-band secret 'monitoring-grafana-admin'
+    # (keys: admin-user, admin-password) - same pattern as monitoring-grafana-oauth,
+    # never committed here. Setting admin.existingSecret also stops the chart from
+    # rendering its own admin secret; the stale one is pruned on the next sync.
+    admin:
+      existingSecret: monitoring-grafana-admin
 
     rbac:
       ## If true, Grafana PSPs will be created
