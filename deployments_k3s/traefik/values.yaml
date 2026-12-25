@@ -179,6 +179,36 @@ crowdsec:
         additionalLabels:
           release: monitoring
 
+  # --- CrowdSec AppSec (WAF) ---
+  # Inline WAF engine: inspects HTTP traffic routed to its service (:7422)
+  # and sends detections to LAPI (same DB the metrics exporter reads).
+  # NOTE: traffic routing (traefik routers -> appsec service) still to be wired.
+  appsec:
+    enabled: true
+    acquisitions:
+      - source: appsec
+        name: traefik-appsec
+        listen_addr: "0.0.0.0:7422"
+        path: /
+        appsec_config: crowdsecurity/appsec-default
+        labels:
+          type: appsec
+    env:
+      - name: COLLECTIONS
+        value: "crowdsecurity/appsec-virtual-patching crowdsecurity/appsec-generic-rules"
+    metrics:
+      enabled: true
+      serviceMonitor:
+        enabled: true
+        additionalLabels:
+          release: monitoring
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        memory: 512Mi
+
 # --- CrowdSec LAPI -> Prometheus exporter (per-IP detail) ---
 # Read-only exporter over the CrowdSec LAPI SQLite DB (the crowdsec subchart's
 # PVC). Exposes per-IP alerts / requests / decisions + country / ASN /

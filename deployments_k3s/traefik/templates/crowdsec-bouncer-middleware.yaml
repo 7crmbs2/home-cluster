@@ -14,3 +14,11 @@ spec:
       crowdsecLapiKeyFile: /etc/traefik/crowdsec/BOUNCER_KEY_traefik
       forwardedHeadersTrustedIps:
         - 10.42.0.0/16
+      # AppSec (WAF): the plugin forwards each request to the AppSec component
+      # (:7422) for virtual patching / generic rules. Fail-closed on AppSec
+      # outage (matches plugin defaults and the reference repo).
+      crowdsecAppsecEnabled: true
+      crowdsecAppsecHost: {{ printf "%s-appsec-service.%s.svc.cluster.local:7422" .Release.Name .Release.Namespace }}
+      crowdsecAppsecFailureBlock: true
+      crowdsecAppsecUnreachableBlock: true
+      crowdsecAppsecExcludedLocations: []
