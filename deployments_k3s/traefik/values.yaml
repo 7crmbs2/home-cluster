@@ -167,6 +167,22 @@ crowdsec:
       - name: COLLECTIONS
         value: "crowdsecurity/traefik"
   lapi:
+    # Raise node inotify limits on every pod (re)start: defaults on cube03
+    # (max_user_instances=128) get exhausted, and LAPI/AppSec then crash-loop
+    # with "couldn't initialize inotify: too many open files" — notably after
+    # node reboots reset the sysctls. fs.inotify.* is not namespaced, so a
+    # privileged init container raises it node-wide. Same fix as jellyfin.
+    extraInitContainers:
+      - name: raise-inotify-limits
+        image: docker.io/library/busybox:1.38
+        command:
+          - sh
+          - -c
+          - |
+            echo 8192 > /proc/sys/fs/inotify/max_user_instances
+            echo 524288 > /proc/sys/fs/inotify/max_user_watches
+        securityContext:
+          privileged: true
     env:
       - name: BOUNCER_KEY_traefik
         valueFrom:
@@ -185,6 +201,19 @@ crowdsec:
   # NOTE: traffic routing (traefik routers -> appsec service) still to be wired.
   appsec:
     enabled: true
+    # Same inotify fix as crowdsec.lapi above (AppSec is equally exposed to
+    # node-level fs.inotify exhaustion after reboots).
+    extraInitContainers:
+      - name: raise-inotify-limits
+        image: docker.io/library/busybox:1.38
+        command:
+          - sh
+          - -c
+          - |
+            echo 8192 > /proc/sys/fs/inotify/max_user_instances
+            echo 524288 > /proc/sys/fs/inotify/max_user_watches
+        securityContext:
+          privileged: true
     acquisitions:
       - source: appsec
         name: traefik-appsec
