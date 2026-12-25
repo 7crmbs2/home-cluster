@@ -45,6 +45,13 @@ authentik:
     #                values:
     #                  - worker
   server:
+    # authentik server exposes Prometheus metrics on :9300 (no auth).
+    # Enable the metrics Service + ServiceMonitor so kube-prometheus-stack
+    # scrapes it (dashboard: authentik-14837).
+    metrics:
+      enabled: true
+      serviceMonitor:
+        enabled: true
     ingress:
       # -- enable an ingress resource for the authentik server
       enabled: true

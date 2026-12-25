@@ -1220,6 +1220,27 @@ kube-prometheus-stack:
     enabled: true
     namespaceOverride: ""
 
+    # Grafana SSO via authentik (generic OAuth).
+    # Client ID/secret are injected from the out-of-band secret
+    # 'monitoring-grafana-oauth' (keys: GF_AUTH_GENERIC_OAUTH_CLIENT_ID and
+    # GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET) — never commit them here.
+    # In authentik: Applications -> create 'Grafana' (slug: grafana) with an
+    # OAuth2/OpenID provider, Confidential client, redirect URI (Strict):
+    #   https://grafana.crmbs.net/login/generic_oauth
+    # Then: kubectl -n monitoring create secret generic monitoring-grafana-oauth \
+    #   --from-literal=GF_AUTH_GENERIC_OAUTH_CLIENT_ID=*** \
+    #   --from-literal=GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET=***
+    envFromSecret: monitoring-grafana-oauth
+    env:
+      GF_SERVER_ROOT_URL: "https://grafana.crmbs.net"
+      GF_AUTH_GENERIC_OAUTH_ENABLED: "true"
+      GF_AUTH_GENERIC_OAUTH_NAME: "authentik"
+      GF_AUTH_GENERIC_OAUTH_SCOPES: "openid profile email entitlements"
+      GF_AUTH_GENERIC_OAUTH_AUTH_URL: "https://auth.crmbs.net/application/o/authorize/"
+      GF_AUTH_GENERIC_OAUTH_TOKEN_URL: "https://auth.crmbs.net/application/o/token/"
+      GF_AUTH_GENERIC_OAUTH_API_URL: "https://auth.crmbs.net/application/o/userinfo/"
+      GF_AUTH_SIGNOUT_REDIRECT_URL: "https://auth.crmbs.net/application/o/grafana/end-session/"
+
     ## ForceDeployDatasources Create datasource configmap even if grafana deployment has been disabled
     ##
     forceDeployDatasources: false
