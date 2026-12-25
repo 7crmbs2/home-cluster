@@ -1,0 +1,18 @@
+{{- $kps := index .Values "kube-prometheus-stack" }}
+{{- if and $kps.grafana $kps.grafana.sidecar $kps.grafana.sidecar.dashboards $kps.grafana.sidecar.dashboards.enabled }}
+# GitOps-managed Grafana dashboard adapted from grafana.com dashboard 14837
+# (authentik). Discovered by the kube-prometheus-stack Grafana sidecar via the
+# grafana_dashboard=1 ConfigMap label (sidecar.searchNamespace: ALL).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: authentik-dashboard
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: authentik-dashboard
+    app.kubernetes.io/part-of: authentik
+    grafana_dashboard: "1"
+data:
+  authentik.json: |-
+{{ .Files.Get "dashboards/authentik-14837.json" | indent 4 }}
+{{- end }}
