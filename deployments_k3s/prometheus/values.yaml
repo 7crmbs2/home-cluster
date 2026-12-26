@@ -1252,6 +1252,11 @@ kube-prometheus-stack:
       # not found". This flag re-enables email-based lookup/linking. Safe
       # here: private authentik, closed registration, email verified.
       GF_AUTH_OAUTH_ALLOW_INSECURE_EMAIL_LOOKUP: "true"
+      # SSO-only login: hide the username/password form so only authentik
+      # users can sign in. Basic auth stays enabled (auth.basic default) so
+      # the sidecars' provisioning-reload API calls keep working.
+      # Break-glass if authentik is ever down: set this back to "false".
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
 
     ## ForceDeployDatasources Create datasource configmap even if grafana deployment has been disabled
     ##
