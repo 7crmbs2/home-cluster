@@ -1220,6 +1220,13 @@ kube-prometheus-stack:
     enabled: true
     namespaceOverride: ""
 
+    # VictoriaLogs Grafana datasource plugin. Distroless-safe install path:
+    # the Grafana binary (>=11.5) downloads the plugin at startup via
+    # GF_PLUGINS_PREINSTALL_SYNC (chart's plugins value -> configmap key).
+    # Datasource itself: templates/victorialogs-datasource.yaml
+    plugins:
+      - victoriametrics-logs-datasource
+
     # Grafana SSO via authentik (generic OAuth).
     # Client ID/secret are injected from the out-of-band secret
     # 'monitoring-grafana-oauth' (keys: GF_AUTH_GENERIC_OAUTH_CLIENT_ID and

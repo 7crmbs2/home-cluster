@@ -1,0 +1,26 @@
+{{- $kps := index .Values "kube-prometheus-stack" }}
+{{- if and $kps.grafana $kps.grafana.sidecar $kps.grafana.sidecar.datasources $kps.grafana.sidecar.datasources.enabled }}
+# GitOps-managed Grafana datasource for VictoriaLogs (cluster logs from the
+# victorialogs release). Discovered by the kube-prometheus-stack Grafana
+# sidecar via the grafana_datasource=1 ConfigMap label; requires the
+# victoriametrics-logs-datasource plugin (see grafana.plugins in values).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: victorialogs-datasource
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: victorialogs-datasource
+    app.kubernetes.io/part-of: victorialogs
+    grafana_datasource: "1"
+data:
+  victorialogs.yaml: |-
+    apiVersion: 1
+    datasources:
+      - name: VictoriaLogs
+        uid: victorialogs
+        type: victoriametrics-logs-datasource
+        access: proxy
+        url: http://victorialogs-victoria-logs-single-server.victorialogs.svc.cluster.local:9428
+        isDefault: false
+{{- end }}
