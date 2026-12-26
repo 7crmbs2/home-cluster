@@ -1,0 +1,19 @@
+{{- $kps := index .Values "kube-prometheus-stack" }}
+{{- if and $kps.grafana $kps.grafana.sidecar $kps.grafana.sidecar.dashboards $kps.grafana.sidecar.dashboards.enabled }}
+# GitOps-managed VictoriaLogs dashboard: log volume by namespace, top
+# producing pods, recent log entries, live log stream and error search.
+# Discovered by the kube-prometheus-stack Grafana sidecar via the
+# grafana_dashboard=1 ConfigMap label (sidecar.searchNamespace: ALL).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: homelab-victorialogs-dashboard
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: homelab-victorialogs-dashboard
+    app.kubernetes.io/part-of: homelab
+    grafana_dashboard: "1"
+data:
+  homelab-victorialogs.json: |-
+{{ .Files.Get "dashboards/victorialogs-logs.json" | indent 4 }}
+{{- end }}

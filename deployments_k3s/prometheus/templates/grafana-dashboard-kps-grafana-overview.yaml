@@ -1,0 +1,15 @@
+{{- $kps := index .Values "kube-prometheus-stack" }}
+{{- if and $kps.grafana $kps.grafana.sidecar $kps.grafana.sidecar.dashboards $kps.grafana.sidecar.dashboards.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kps-grafana-overview-dashboard
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: kps-grafana-overview-dashboard
+    app.kubernetes.io/part-of: homelab
+    grafana_dashboard: "1"
+data:
+  kps-grafana-overview.json: |-
+{{ .Files.Get "dashboards/kps-grafana-overview.json" | indent 4 }}
+{{- end }}
