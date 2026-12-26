@@ -1,0 +1,19 @@
+{{- $kps := index .Values "kube-prometheus-stack" }}
+{{- if and $kps.grafana $kps.grafana.sidecar $kps.grafana.sidecar.dashboards $kps.grafana.sidecar.dashboards.enabled }}
+# GitOps-managed main homelab dashboard: CrowdSec bans, cluster CPU/memory,
+# network in/out/drops, firing alerts, and latest error logs from
+# VictoriaLogs. Discovered by the kube-prometheus-stack Grafana sidecar via
+# the grafana_dashboard=1 ConfigMap label (sidecar.searchNamespace: ALL).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: homelab-dashboard
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: homelab-dashboard
+    app.kubernetes.io/part-of: homelab
+    grafana_dashboard: "1"
+data:
+  homelab-overview.json: |-
+{{ .Files.Get "dashboards/homelab-overview.json" | indent 4 }}
+{{- end }}
