@@ -23,7 +23,7 @@ victoria-logs-single:
         cpu: 100m
         memory: 256Mi
       limits:
-        memory: 512Mi
+        memory: 1Gi
     # VL server self-monitoring -> Prometheus
     serviceMonitor:
       enabled: true
