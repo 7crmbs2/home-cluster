@@ -182,7 +182,7 @@
       },
       "gridPos": {
         "h": 9,
-        "w": 8,
+        "w": 24,
         "x": 0,
         "y": 8
       },
@@ -213,88 +213,6 @@
       ],
       "title": "Top 15 Log Producers (Pods)",
       "type": "bargauge"
-    },
-    {
-      "datasource": {
-        "type": "victoriametrics-logs-datasource",
-        "uid": "victorialogs"
-      },
-      "description": "Most recent log entries (newest first) with namespace, pod and container.",
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "align": "auto",
-            "cellOptions": {
-              "type": "auto"
-            },
-            "filterable": true,
-            "inspect": false
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 9,
-        "w": 16,
-        "x": 8,
-        "y": 8
-      },
-      "id": 4,
-      "options": {
-        "showHeader": true,
-        "sortBy": [
-          {
-            "desc": true,
-            "displayName": "Time"
-          }
-        ]
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "victoriametrics-logs-datasource",
-            "uid": "victorialogs"
-          },
-          "expr": "* | fields _time, kubernetes.pod_namespace, kubernetes.pod_name, kubernetes.container_name, _msg",
-          "maxLines": 100,
-          "queryType": "instant",
-          "refId": "A"
-        }
-      ],
-      "title": "Recent Log Entries",
-      "transformations": [
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {},
-            "indexByName": {
-              "Container": 3,
-              "Message": 4,
-              "Namespace": 1,
-              "Pod": 2,
-              "Time": 0
-            },
-            "renameByName": {
-              "_msg": "Message",
-              "_time": "Time",
-              "kubernetes.container_name": "Container",
-              "kubernetes.pod_name": "Pod",
-              "kubernetes.pod_namespace": "Namespace"
-            }
-          }
-        }
-      ],
-      "type": "table"
     },
     {
       "datasource": {
