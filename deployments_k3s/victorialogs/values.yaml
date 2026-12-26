@@ -1,0 +1,59 @@
+# VictoriaLogs wrapper chart — ArgoCD app "victorialogs" (ns: victorialogs).
+# Upstream: vm/victoria-logs-single + vm/victoria-logs-collector (app v1.56.0).
+#
+# Topology:
+#   - victoria-logs-single: StatefulSet server, 10Gi longhorn PVC, 3-month
+#     retention, cluster-internal only (no ingress; Grafana queries it in-cluster).
+#   - victoria-logs-collector: DaemonSet (vlagent) on every node, reads all
+#     container logs and ships them to the server.
+#
+# Scraping: Prometheus CR (release=monitoring) selects ServiceMonitors/PodMonitors
+# across all namespaces by the label `release: monitoring` — set on both below.
+
+victoria-logs-single:
+  server:
+    # Data retention period. No unit character = months; minimum is 24h.
+    retentionPeriod: "3"
+    persistentVolume:
+      enabled: true
+      storageClassName: longhorn
+      size: 10Gi
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        memory: 512Mi
+    # VL server self-monitoring -> Prometheus
+    serviceMonitor:
+      enabled: true
+      extraLabels:
+        release: monitoring
+
+  # Official VictoriaLogs dashboards stay off for now — we build one unified
+  # homelab dashboard instead (bans, CPU/mem, networking, latest errors, alerts).
+  dashboards:
+    enabled: false
+
+victoria-logs-collector:
+  # Ship all collected logs to the single-node server (name resolved after render).
+  remoteWrite:
+    - url: http://victorialogs-victoria-logs-single-server.victorialogs.svc.cluster.local:9428
+  collector:
+    streamFields:
+      - kubernetes.pod_name
+      - kubernetes.pod_namespace
+      - kubernetes.container_name
+  # Pod labels become queryable fields (e.g. filter by app label in Grafana).
+  includePodLabels: true
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+  # vlagent self-monitoring -> Prometheus
+  podMonitor:
+    enabled: true
+    extraLabels:
+      release: monitoring
