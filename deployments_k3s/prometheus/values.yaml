@@ -184,16 +184,19 @@ kube-prometheus-stack:
       kubeApiserverBurnrate: true
       kubeApiserverHistogram: true
       kubeApiserverSlos: true
-      kubeControllerManager: true
+      # k3s runs kube-controller-manager, kube-proxy and kube-scheduler
+      # in-process: there are no scrape targets for them, so the bundled
+      # absent(up{job=...}) rules fire permanently (false positives).
+      kubeControllerManager: false
       kubelet: true
-      kubeProxy: true
+      kubeProxy: false
       kubePrometheusGeneral: true
       kubePrometheusNodeRecording: true
       kubernetesApps: true
       kubernetesResources: true
       kubernetesStorage: true
       kubernetesSystem: true
-      kubeSchedulerAlerting: true
+      kubeSchedulerAlerting: false
       kubeSchedulerRecording: true
       kubeStateMetrics: true
       network: true
