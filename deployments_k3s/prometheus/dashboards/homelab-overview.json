@@ -781,7 +781,7 @@
         "type": "victoriametrics-logs-datasource",
         "uid": "victorialogs"
       },
-      "description": "Recent error-like log lines across the cluster (VictoriaLogs). Follows the dashboard time picker.",
+      "description": "Recent error/fatal/panic log lines (VictoriaLogs). Benign noise excluded: zero-error heartbeats (errors=0), successful scrapes, client-cancelled (499) requests, Grafana info logs, Longhorn topology heartbeats, ArgoCD self-healing render errors. Follows the dashboard time picker.",
       "fieldConfig": {
         "defaults": {},
         "overrides": []
@@ -809,7 +809,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "victorialogs"
           },
-          "expr": "_msg:~\"(?i)error|fatal|panic\"",
+          "expr": "_msg:~\"(?i)error|fatal|panic\" and _msg:!~\"(?i)errors=0|errors: 0|scrape ok|flag evaluation succeeded|status=499|Client closed request|Topology status|missing in charts|checking for chart dependencies\"",
           "queryType": "instant",
           "refId": "A"
         }
