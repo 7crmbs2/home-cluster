@@ -19,8 +19,10 @@ spec:
                 name: forgejo
                 port:
                   number: 3000
+{{- if .Values.ingress.tlsSecretName }}
   tls:
     - hosts:
         - {{ .Values.ingress.host }}
       secretName: {{ .Values.ingress.tlsSecretName }}
+{{- end }}
 {{- end }}

@@ -469,11 +469,13 @@ defaultPodOptions:
                   - worker
 
 # Public route via Traefik ingress: frp tunnels the VPS :80/:443 to Traefik,
-# which routes by host. Traefik's ACME certResolver issues the certificate
-# automatically once git.crmbs.net DNS points at the frp VPS (same pattern as
-# grafana/s3/uptime/vikunja.crmbs.net).
+# which routes by host. TLS is terminated by Traefik using its entrypoint-level
+# ACME certResolver (certs issued + renewed by SNI), so no Kubernetes TLS
+# secret is needed — same pattern as grafana/s3/uptime/vikunja.crmbs.net. The
+# old forgejo-tls secret never existed and only caused Traefik "Error
+# configuring TLS" log spam, so tlsSecretName is intentionally empty.
 ingress:
   enabled: true
   className: traefik
   host: git.crmbs.net
-  tlsSecretName: forgejo-tls
+  tlsSecretName: ""

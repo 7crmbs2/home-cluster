@@ -10,7 +10,7 @@ keywords:
   - s3
   - object-storage
   - storage
-version: 1.0.11
+version: 1.0.12
 sources:
   - https://github.com/seaweedfs/seaweedfs
   - https://seaweedfs.github.io/seaweedfs/helm
