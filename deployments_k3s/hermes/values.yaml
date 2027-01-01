@@ -15,7 +15,7 @@ controllers:
       main:
         image:
           repository: nousresearch/hermes-agent
-          tag: v1.1.0
+          tag: v1.1.1
           pullPolicy: IfNotPresent
         # Image entrypoint (default) + these args == documented `hermes-agent gateway run`.
         # The gateway serves the Webapp on :9120 (webapp.enabled must be set in config).
@@ -76,7 +76,7 @@ controllers:
       fix-data-permissions:
         image:
           repository: nousresearch/hermes-agent
-          tag: v1.1.0
+          tag: v1.1.1
           pullPolicy: IfNotPresent
         command:
           - sh
