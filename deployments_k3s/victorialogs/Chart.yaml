@@ -3,7 +3,7 @@ apiVersion: v2
 name: victorialogs
 description: VictoriaLogs log aggregation (single-node server + vlagent collector) for the homelab
 type: application
-version: 0.1.1
+version: 0.1.2
 sources:
   - https://github.com/VictoriaMetrics/helm-charts
 maintainers:
@@ -11,7 +11,7 @@ maintainers:
     email: julian@diluz.io
 dependencies:
   - name: victoria-logs-single
-    version: 0.13.15
+    version: 0.13.16
     repository: https://victoriametrics.github.io/helm-charts/
   - name: victoria-logs-collector
     version: 0.3.12
